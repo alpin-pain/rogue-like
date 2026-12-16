@@ -220,6 +220,15 @@ de la voie). `bmp` accroît aussi le réservoir commun (§12) et y verse son mon
 
 Structure : `EVOLUTIONS[cls]` = liste de `{id, name, emoji, bhp, bmp, batk, desc, skills:[defs]}`.
 
+**🔄 Changement de voie (unique)** : un héros **déjà évolué** peut changer **une seule fois**
+d'évolution — bouton « Changer la voie » dans l'onglet 👥 Équipe (ligne du héros : « 1 changement
+de voie disponible » / « changement utilisé »), `chooseNewEvolution(m)` (refus si `!m.evo` ou
+`m.evoChanged`) liste les autres voies de sa classe. `changeEvolution(m, newE)` : retire les
+bonus `bhp/bmp/batk` de l'ancienne voie (PV bornés au nouveau max, `syncMana`), **remplace** les
+compétences de l'ancienne voie déjà apprises par celles de la nouvelle (dans l'ordre, **mêmes
+rangs ★**, `cool` 0), applique la nouvelle voie (identité + bonus) et pose `m.evoChanged=true`
+(définitif ; refus silencieux ensuite). Le drapeau est persisté (`evoChanged` par membre, §22).
+
 **✨ Affinités élémentaires** (`EVO_ELEM` : id de voie → élément ; `ELEM_PREY` : cycle proie ;
 `heroElem(m)` ; `elemBonus(m, nature, type)` = 1 ou 1,25) : les voies élémentaires donnent
 **+25 % de dégâts** — Lumière et Esprit contre la nature Ténèbres, Vent contre Terre, Eau
@@ -623,7 +632,7 @@ Marcher sur le portail ouvert → modale d'arme (`offerWeapon`) → à sa fermet
   "startCls":"mage", "fragments":N, "evoTokens":N, "activeIdx":N, "mana":N, "reviveReady":N,
   "team":[ { "cls":"mage", "level":N, "xp":N, "hp":N, "maxhp":N, "mp":N, "maxmp":N,
              "skills":[{"id":"m1","up":N}, …], "weapon":{name,flat,pct,epic,floor,spec,cls,lvl}|null,
-             "evo":"mfeu"|null, "artifacts":[{"id":"griffe","lvl":N}, …] ≤2 } ],
+             "evo":"mfeu"|null, "evoChanged":bool, "artifacts":[{"id":"griffe","lvl":N}, …] ≤2 } ],
   "bag":{ "artifacts":[{"id":"plume","lvl":N}, …],
           "weapons":[{name,flat,pct,epic,floor,spec,cls,lvl}, …],
           "ing":{"herbe":N, …} },
@@ -738,6 +747,7 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/revive.js` | **lot 11** : défaite uniquement si toute l'équipe tombe (heroFell, KO dans l'équipe, icônes/onglet grisés), Potion de Résurrection (1 de chaque ingrédient, 50 % PV, délai 5 étages, verrou dans le labo), save/load avec héros KO + délai |
 | `/tmp/opencode/helpui.js` | **lots 12-13** : panneaux repliables — aide (❓, 0→260 px) et journal (📜, 0→170 px, messages accumulés replié), préférences localStorage restaurées, affichage en partie |
 | `/tmp/opencode/ranges.js` | **lot 14** : portées Sniper (compétences 7/7/5, base 7, vision 12) et Cowboy (2/2/3, base 3), autres classes intactes, tir réel à 7 cases, rechargement d'une sauvegarde avec compétences déjà débloquées (définitions relues) |
+| `/tmp/opencode/evochange.js` | **lot 15** : changement d'évolution unique (bonus échangés, compétences remplacées à rangs ★ conservés, verrou définitif, bouton onglet Équipe, persistance evoChanged, héros non évolué exclu, flux evoTokens intact) |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |

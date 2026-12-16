@@ -75,6 +75,11 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
   Ténèbres/Esprits), **6 pour le Tank**, **6 pour l'Épeiste** (éléments), **10 pour l'Archer**
   (éléments + **Mousquetaire, Sniper, Cowboy**). L'évolution ajoute un bonus de stats et
   **2-4 compétences exclusives** au pool apprenable du héros.
+- **🔄 Changement de voie (unique)** : un héros déjà évolué peut **changer une seule fois**
+  d'évolution via l'onglet 👥 Équipe. Les bonus de stats de l'ancienne voie sont **échangés**
+  (pas cumulés) contre ceux de la nouvelle, et ses compétences d'évolution apprises sont
+  **remplacées** par celles de la nouvelle voie **à rangs d'amélioration (★) identiques**.
+  Après ce changement, la voie est définitive.
 - **☠️ Nécromancien** : sa compétence exclusive **Levée des Morts** ressuscite le **dernier ennemi
   vaincu**, qui combat pour vous (60 % de sa puissance, **2 sbires max**, durée **15 tours** —
   les ennemis peuvent les abattre, et ils restent à l'étage où ils ont été levés).

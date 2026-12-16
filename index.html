@@ -834,6 +834,57 @@ function applyEvolution(p, evoDef){
 }
 const xpNext = lvl => 45 + (lvl-1)*40;
 
+/* ---------- 🔄 Changement d'évolution — UNIQUE par héros ----------
+   Les bonus PV/mana/att de l'ancienne voie sont RETIRÉS, ceux de la nouvelle
+   appliqués (échange propre, pas de cumul). Les compétences de l'ancienne voie
+   déjà apprises sont remplacées par celles de la nouvelle, dans l'ordre, avec
+   leurs rangs d'amélioration (★) conservés. */
+function changeEvolution(m, newE){
+  const old=EVOLUTIONS[m.cls].find(x=>x.id===m.evo);
+  if(!old || m.evoChanged || newE.id===m.evo) return;
+  /* 1. retirer les bonus de l'ancienne voie */
+  m.maxhp=Math.max(1, m.maxhp-old.bhp);
+  m.hp=clamp(m.hp, 0, m.maxhp);
+  m.maxmp=Math.max(1, m.maxmp-old.bmp);
+  m.atk-=old.batk;
+  /* 2. remplacer les compétences de l'ancienne voie (mêmes rangs ★) */
+  const oldIds=old.skills.map(s=>s.id);
+  const learned=m.skills.filter(s=>oldIds.includes(s.def.id));
+  m.skills=m.skills.filter(s=>!oldIds.includes(s.def.id));
+  newE.skills.forEach((d,k)=>{
+    if(learned[k]) m.skills.push({def:d, up:learned[k].up, cool:0});
+  });
+  /* 3. appliquer la nouvelle voie */
+  m.evo=newE.id; m.name=newE.name; m.emoji=newE.emoji;
+  m.maxhp+=newE.bhp; m.hp=Math.min(m.maxhp, m.hp+newE.bhp);
+  m.maxmp+=newE.bmp; m.atk+=newE.batk;
+  m.evoChanged=true;                       // un seul changement, pour toujours
+  syncMana(); G.mana=Math.min(G.manaMax, G.mana);
+  log(`🔄 ${m.emoji} ${m.name} change de voie : il était ${old.emoji} ${old.name},`
+    +` il est désormais ${newE.emoji} ${newE.name} ! (bonus échangés, compétences remplacées)`
+    +` Changement unique — plus possible désormais.`,'#ce93d8');
+  const el=heroElem(m);
+  if(el){
+    const prey=ELEM_PREY[el];
+    log(`✨ Affinité ${ELEM_LABEL[el]} : ${prey? `+25% de dégâts contre les ennemis ${ELEM_LABEL[prey]}.` : `+25% de dégâts quand il attaque en ${ELEM_LABEL[el]} (maîtrise).`}`,'#ffd54f');
+  }
+}
+/* modale de choix de la nouvelle voie (toutes sauf l'actuelle) */
+function chooseNewEvolution(m){
+  if(!m.evo || m.evoChanged) return;         // voie définitive : plus de changement
+  const others=EVOLUTIONS[m.cls].filter(e=>e.id!==m.evo);
+  const buttons=others.map(e=>({
+    label:`${e.emoji} ${e.name}<span class="sub">${e.desc} • +${e.bhp} PV max, +${e.bmp} mana max, +${e.batk} att — compétences : ${e.skills.map(s=>s.name).join(', ')}</span>`,
+    cb:()=>{ changeEvolution(m,e); updateHUD(); showTeamModal(); },
+  }));
+  buttons.push({label:'✖', cls:'xclose', cb:()=>{}});
+  showModal(`<h2>🔄 Changer la voie de ${m.emoji} ${m.name}</h2>
+    <p><b>⚠ Changement unique</b> — après celui-ci, la voie sera définitive.
+    Les bonus de ${m.name} (ancienne voie) sont échangés contre les nouveaux,
+    et ses compétences d'évolution apprises sont remplacées par celles de la
+    nouvelle voie <b>à rangs d'amélioration (★) identiques</b>.</p>`, buttons);
+}
+
 function hasArtifact(p,id){ return p.artifacts && p.artifacts.some(a=>a.id===id); }
 function artifactLvl(p,id){ const a=(p.artifacts||[]).find(x=>x.id===id); return a? (a.lvl||1):0; }
 /* ---------- Mana partagé : un seul réservoir pour toute l'équipe ----------
@@ -1220,12 +1271,16 @@ function showTeamModal(){
   G.team.forEach((m,i)=>{
     const actif=m===G.player, ko=m.hp<=0;
     html+=`<p style="${actif?'color:#ffd54f':'color:#cfc7b0'}">${actif?'▶ ':''}${m.emoji} <b>${m.name}</b>
-      ${m.evo? '<i style="color:#ce93d8">('+CLASSES[m.cls].name+' évolué)</i>':'('+CLASSES[m.cls].name+')'}
+      ${m.evo? '<i style="color:#ce93d8">('+CLASSES[m.cls].name+' évolué'+(m.evoChanged? ', voie changée':'')+')</i>':'('+CLASSES[m.cls].name+')'}
       — niveau ${m.level} • ${m.hp}/${m.maxhp} PV${ko? ' — <b style="color:#ef5350">💀 KO</b>':''} • réservoir mana +${m.maxmp} • XP ${m.xp}/${xpNext(m.level)}
-      ${m.weapon? ' • 🗡 '+m.weapon.name:''} • ${m.skills.length} comp.</p>`;
+      ${m.weapon? ' • 🗡 '+m.weapon.name:''} • ${m.skills.length} comp.${m.evo? (m.evoChanged? ' • 🔄 changement utilisé':' • 🔄 1 changement de voie disponible'):''}</p>`;
     if(!actif && !ko){
       buttons.push({label:`▶ Activer ${m.emoji} ${m.name} <span class="sub">prend la tête de l'équipe et gagne les XP</span>`,
         cb:()=>{ setActive(i); }});
+    }
+    if(m.evo && !m.evoChanged){
+      buttons.push({label:`🔄 Changer la voie de ${m.emoji} ${m.name} <span class="sub">unique — bonus échangés, compétences remplacées (rangs ★ conservés)</span>`,
+        cb:()=>{ chooseNewEvolution(m); }});
     }
     if(G.team.length>1){
       buttons.push({label:`❌ Renvoyer ${m.emoji} ${m.name}${actif?' (héros actif)':''} <span class="sub">il quittera définitivement l'équipe</span>`,
@@ -2158,7 +2213,7 @@ function serializeMember(p){
     cls:p.cls, level:p.level, xp:Math.round(p.xp),
     hp:Math.round(p.hp), maxhp:p.maxhp, mp:Math.round(p.mp), maxmp:p.maxmp,
     skills:p.skills.map(s=>({id:s.def.id, up:s.up})),
-    weapon:p.weapon, evo:p.evo||null,
+    weapon:p.weapon, evo:p.evo||null, evoChanged:!!p.evoChanged,
     artifacts:(p.artifacts||[]).map(a=>({id:a.id, lvl:a.lvl||1})).slice(0,ARTIFACT_SLOTS),
   };
 }
@@ -2213,6 +2268,7 @@ function loadMember(sm){
     const e=EVOLUTIONS[p.cls].find(x=>x.id===sm.evo);
     if(!e) throw new Error('évolution inconnue');
     p.evo=e.id; p.name=e.name; p.emoji=e.emoji; p.atk+=e.batk;
+    p.evoChanged=!!sm.evoChanged;              // 🔄 changement de voie déjà utilisé ?
   }
   p.maxhp=Math.max(1, sm.maxhp|0)||p.maxhp;
   p.hp=clamp(Math.round(typeof sm.hp==='number'? sm.hp : p.maxhp), 0, p.maxhp); // 0 = héros KO (réanimable)
