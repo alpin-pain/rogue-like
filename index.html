@@ -70,13 +70,24 @@
   .slot .srank { font-size:10px; color:#9ccc65; }
   .slot .sspec { font-size:10px; color:#ce93d8; margin-top:2px; }
 
-  /* ---------- Journal (bas gauche) ---------- */
+  /* ---------- Journal (bas gauche, repliable) ---------- */
   #log {
-    position:fixed; bottom:10px; left:12px; width:330px; max-height:170px; overflow:hidden;
-    font-size:12px; line-height:1.45; z-index:10; text-shadow:1px 1px 2px #000;
+    position:fixed; bottom:10px; left:12px; width:330px; z-index:10;
+    font-size:12px; line-height:1.45; text-shadow:1px 1px 2px #000;
   }
-  #log div { opacity:.92; }
-  #log .old { opacity:.45; }
+  #logToggle {
+    display:inline-block; cursor:pointer; color:#ffd54f; font-weight:bold;
+    background:rgba(20,16,28,.9); border:1px solid #6b5b3e; border-radius:6px;
+    padding:4px 12px; user-select:none;
+  }
+  #logToggle:hover { border-color:#ffd54f; }
+  #logBody {
+    max-height:0; overflow:hidden;                /* replié par défaut */
+    transition:max-height .25s ease, margin-top .25s ease;
+    margin-top:0;
+  }
+  #logBody div { opacity:.92; }
+  #logBody .old { opacity:.45; }
 
   /* ---------- Aide (bas droite, repliable) ---------- */
   #help {
@@ -163,7 +174,7 @@
 </div>
 
 <div id="skillbar" style="display:none"></div>
-<div id="log"></div>
+<div id="log"><div id="logToggle">📜 Journal ▾</div><div id="logBody"></div></div>
 <div id="help" style="display:none">
   <div id="helpToggle">❓ Aide ▾</div>
   <div id="helpBody"><div id="helpBodyInner">
@@ -875,7 +886,7 @@ function skillSpec(sk){
 /* =========================================================================
    JOURNAL & HUD
    ========================================================================= */
-const logEl=document.getElementById('log');
+const logEl=document.getElementById('logBody');   // lignes du journal (panneau repliable #log)
 function log(msg, color){
   const d=document.createElement('div');
   d.textContent=msg; if(color) d.style.color=color;
@@ -2502,6 +2513,20 @@ $('saveBtn').onclick=()=>{ saveToFile(); };
 $('teamBtn').onclick=()=>{ showTeamModal(); };
 $('laboBtn').onclick=()=>{ showLaboModal(); };
 cv.addEventListener('click', handleCanvasClick);   // attaque de base au clic gauche
+
+/* ---------- Journal repliable (bas gauche) : même principe que l'aide ---------- */
+let logOpen=false;
+function toggleLog(){
+  logOpen=!logOpen;
+  const b=$('logBody');
+  b.style.maxHeight = logOpen? '170px':'0';
+  b.style.marginTop = logOpen? '6px':'0';
+  b.style.overflowY = logOpen? 'auto':'hidden';   // défilement possible une fois ouvert
+  $('logToggle').textContent = logOpen? '📜 Journal ▴' : '📜 Journal ▾';
+  try{ localStorage.setItem('journal-ouvert', logOpen? '1':'0'); }catch(e){}
+}
+$('logToggle').onclick=toggleLog;
+try{ if(localStorage.getItem('journal-ouvert')==='1') toggleLog(); }catch(e){} // préférence mémorisée
 
 /* ---------- Aide repliable (bas droite) : le panneau se baisse et s'ouvre ---------- */
 let helpOpen=false;

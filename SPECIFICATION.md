@@ -27,7 +27,7 @@
                           hpTxt/hpFill/hpBarTxt, mpTxt/mpFill/mpBarTxt, weaponLine,
                           saveBtn (💾), teamBtn (👥), laboBtn (🧪), teamLine
   <div id="skillbar">   : une div .slot par compétence du héros actif
-  <div id="log">        : journal de combat (30 lignes max)
+  <div id="log">        : journal de combat REPLIABLE (bouton 📜 + panneau #logBody, 30 lignes max)
   <div id="help">       : aide bas-droite REPLIABLE (bouton ❓ Aide + panneau #helpBody)
   <div id="overlay"><div id="modal"> : modales
   <input type="file" id="loadFile">  : caché, chargement de sauvegarde
@@ -657,7 +657,10 @@ HUD haut-droite : nom/emoji du héros actif, étage (X/250), **compteur de monst
 (**mana du réservoir commun de l'équipe**, libellé « équipe »), arme avec spécialité,
 boutons 💾/👥/🧪, **ligne d'équipe** (emojis cliquables, actif en doré #ffd54f).
 Chaque slot de compétence : touche, nom, tag de type coloré, mana/recharge, dégâts + portée,
-rang d'amélioration (★), **spécialité ⚙ (+ voie)**. Journal bas-gauche (30 lignes).
+rang d'amélioration (★), **spécialité ⚙ (+ voie)**. **Journal bas-gauche repliable** :
+bouton `#logToggle` (« 📜 Journal ▾/▴ », `toggleLog`, préférence `localStorage['journal-ouvert']`)
+déploie `#logBody` (`logEl` pointe dessus ; 0 → 170 px, `overflow-y:auto` une fois ouvert ;
+les messages s'accumulent même replié, 30 lignes max, auto-scroll).
 Aide bas-droite : **repliable** — un bouton `#helpToggle` (« ❓ Aide ▾/▴ », `toggleHelp`,
 préférence `localStorage['aide-ouverte']` restaurée au chargement) déploie le panneau
 `#helpBody` (transition `max-height` 0 → 260 px). Portail : cercle pulsé violet (🌀) ou gris (🔒).
@@ -731,7 +734,7 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/lot9.js` | **lot 9** : niveau d'arme toujours visible (`NIV x/8`), cartes ouvertes (≥ 55 % de sol, tout reachable), portail aléatoire (≥ 18 cases, moitiés mixtes), attaque de base au clic gauche (portées par classe, 0 mana, brûlante au contact seulement), transparence de la barre de sorts |
 | `/tmp/opencode/buffs.js` | **lot 10** : transmission des buffs au changement de héros (rage/def/dodge, durée max, consommés), malus non transmis, tic des malus en réserve (poison/brûlure, chute → KO) |
 | `/tmp/opencode/revive.js` | **lot 11** : défaite uniquement si toute l'équipe tombe (heroFell, KO dans l'équipe, icônes/onglet grisés), Potion de Résurrection (1 de chaque ingrédient, 50 % PV, délai 5 étages, verrou dans le labo), save/load avec héros KO + délai |
-| `/tmp/opencode/helpui.js` | **lot 12** : aide repliable (bouton ❓, panneau 0→260 px, préférence localStorage restaurée, affichage en partie) |
+| `/tmp/opencode/helpui.js` | **lots 12-13** : panneaux repliables — aide (❓, 0→260 px) et journal (📜, 0→170 px, messages accumulés replié), préférences localStorage restaurées, affichage en partie |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |

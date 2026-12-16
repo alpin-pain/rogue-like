@@ -17,8 +17,9 @@ Descendre les **250 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 | souris | **Icônes d'équipe** (sous les boutons du Labo) : changer de héros actif |
 | P | 🧪 Labo & Sac : armes, artéfacts, fusions + potions (fermeture par la croix ✖) |
 
-💡 En jeu, le texte d'aide en bas à droite est **repliable** : cliquez sur **❓ Aide** pour
-déplier les raccourcis (l'état est mémorisé d'une partie à l'autre).
+💡 En jeu, l'**aide en bas à droite** et le **journal en bas à gauche** sont **repliables** :
+cliquez sur **❓ Aide** / **📜 Journal** pour les déplier (l'état de chacun est mémorisé
+d'une partie à l'autre ; le journal continue d'enregistrer les messages même replié).
 
 ## 💾 Sauvegarde / 📂 Continuer
 - **Bouton 💾 Sauvegarder** (dans le panneau en haut à droite) : télécharge un fichier
