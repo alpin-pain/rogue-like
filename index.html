@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Royaumes du Chaos — Roguelike Médiéval</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b0b12;
+    font-family:Georgia,'Times New Roman',serif; color:#e8e0c8; }
+  #game { display:block; width:100vw; height:100vh; }
+
+  /* ---------- HUD (haut droite) ---------- */
+  #hud {
+    position:fixed; top:12px; right:12px; width:250px;
+    background:rgba(20,16,28,.88); border:2px solid #6b5b3e; border-radius:8px;
+    padding:10px 12px; z-index:10; box-shadow:0 4px 18px rgba(0,0,0,.6);
+  }
+  #hud h2 { font-size:15px; color:#ffd54f; letter-spacing:1px; margin-bottom:6px;
+    border-bottom:1px solid #6b5b3e; padding-bottom:4px; }
+  .bar { height:14px; background:#000; border:1px solid #555; border-radius:4px;
+    margin:3px 0 7px 0; overflow:hidden; position:relative; }
+  .bar > div { height:100%; transition:width .18s; }
+  .bar span { position:absolute; left:0; right:0; top:0; font-size:10px; text-align:center;
+    line-height:14px; color:#fff; text-shadow:1px 1px 2px #000; font-family:monospace; }
+  #hpFill { background:linear-gradient(#e53935,#8b0000); }
+  #mpFill { background:linear-gradient(#42a5f5,#1565c0); }
+  #xpFill { background:linear-gradient(#9ccc65,#558b2f); }
+  .hrow { display:flex; justify-content:space-between; font-size:12px; }
+  .hrow b { color:#ffd54f; }
+  #weaponLine { font-size:11px; color:#bcaaa4; margin-top:4px; font-style:italic; }
+  #floorLine { font-size:13px; color:#ce93d8; }
+  #saveBtn {
+    display:block; width:100%; margin-top:10px; padding:7px 10px;
+    background:#241d33; color:#e8e0c8; border:2px solid #6b5b3e; border-radius:6px;
+    font-family:inherit; font-size:13px; cursor:pointer; transition:border-color .15s;
+  }
+  #saveBtn:hover { border-color:#64b5f6; }
+  #teamBtn {
+    display:block; width:100%; margin-top:6px; padding:7px 10px;
+    background:#241d33; color:#e8e0c8; border:2px solid #6b5b3e; border-radius:6px;
+    font-family:inherit; font-size:13px; cursor:pointer; transition:border-color .15s;
+  }
+  #teamBtn:hover { border-color:#ffd54f; }
+  #laboBtn {
+    display:block; width:100%; margin-top:6px; padding:7px 10px;
+    background:#241d33; color:#e8e0c8; border:2px solid #6b5b3e; border-radius:6px;
+    font-family:inherit; font-size:13px; cursor:pointer; transition:border-color .15s;
+  }
+  #laboBtn:hover { border-color:#4fc3f7; }
+  #teamLine { font-size:15px; letter-spacing:4px; margin-top:6px; text-align:center; }
+  .loadzone { margin-top:20px; border-top:1px solid #6b5b3e; padding-top:16px; }
+  .loadzone h3 { color:#64b5f6; font-size:15px; margin-bottom:8px; }
+
+  /* ---------- Barre de sorts (bas) ---------- */
+  #skillbar {
+    position:fixed; bottom:10px; left:50%; transform:translateX(-50%);
+    display:flex; gap:6px; z-index:10;
+  }
+  .slot {
+    width:120px; background:rgba(20,16,28,.9); border:2px solid #6b5b3e; border-radius:6px;
+    padding:5px 7px; cursor:pointer; user-select:none; transition:border-color .15s;
+  }
+  .slot:hover { border-color:#ffd54f; }
+  .slot.disabled { opacity:.45; cursor:not-allowed; }
+  .slot .key { color:#ffd54f; font-weight:bold; font-size:12px; }
+  .slot .sname { font-size:12px; margin:2px 0; }
+  .slot .smana { font-size:10px; color:#64b5f6; font-family:monospace; }
+  .slot .stype { font-size:10px; }
+  .slot .srank { font-size:10px; color:#9ccc65; }
+  .slot .sspec { font-size:10px; color:#ce93d8; margin-top:2px; }
+
+  /* ---------- Journal (bas gauche) ---------- */
+  #log {
+    position:fixed; bottom:10px; left:12px; width:330px; max-height:170px; overflow:hidden;
+    font-size:12px; line-height:1.45; z-index:10; text-shadow:1px 1px 2px #000;
+  }
+  #log div { opacity:.92; }
+  #log .old { opacity:.45; }
+
+  /* ---------- Aide (bas droite) ---------- */
+  #help {
+    position:fixed; bottom:10px; right:12px; font-size:11px; color:#8d8d99; z-index:10;
+    text-align:right; line-height:1.5; text-shadow:1px 1px 2px #000;
+  }
+
+  /* ---------- Modales ---------- */
+  #overlay {
+    position:fixed; inset:0; background:rgba(5,4,10,.82); z-index:50;
+    display:none; align-items:center; justify-content:center;
+  }
+  #modal {
+    position:relative;
+    background:#17131f; border:3px solid #6b5b3e; border-radius:10px;
+    max-width:820px; width:92%; max-height:88vh; overflow-y:auto; padding:24px 28px;
+    box-shadow:0 0 60px rgba(120,60,200,.25);
+  }
+  #modal h1 { color:#ffd54f; font-size:24px; margin-bottom:8px; letter-spacing:1px; }
+  #modal h3 { color:#ce93d8; margin:10px 0 4px 0; font-size:15px; }
+  #modal p  { font-size:13px; margin:6px 0; color:#cfc7b0; }
+  .btn {
+    display:block; width:100%; margin:7px 0; padding:10px 14px; text-align:left;
+    background:#241d33; color:#e8e0c8; border:2px solid #6b5b3e; border-radius:6px;
+    font-family:inherit; font-size:14px; cursor:pointer; transition:all .12s;
+  }
+  .btn:hover { border-color:#ffd54f; background:#332a4a; transform:translateX(4px); }
+  .btn .sub { display:block; font-size:11px; color:#9a9aaf; margin-top:2px; }
+  /* croix de fermeture (labo) : coin supérieur droit de la modale */
+  .btn.xclose {
+    position:absolute; top:10px; right:12px; width:38px; min-width:38px; margin:0;
+    padding:5px 0; text-align:center; font-size:17px; line-height:1.2;
+    border-color:#7a3b45; color:#ef9a9a;
+  }
+  .btn.xclose:hover { border-color:#ef5350; background:#33202a; transform:none; }
+  .classes { display:flex; gap:14px; flex-wrap:wrap; }
+  .ccard {
+    flex:1; min-width:200px; background:#241d33; border:2px solid #6b5b3e; border-radius:8px;
+    padding:16px; cursor:pointer; text-align:center; transition:all .15s;
+  }
+  .ccard:hover { border-color:#ffd54f; transform:translateY(-4px); }
+  .ccard .cemoji { font-size:44px; }
+  .ccard h2 { color:#ffd54f; margin:8px 0 4px 0; font-size:18px; }
+  .ccard .cstats { font-size:12px; font-family:monospace; color:#8d8d99; margin:6px 0; }
+  .ccard .cdesc { font-size:12px; color:#b0a890; }
+  .typeTag { font-size:11px; padding:1px 6px; border-radius:3px; color:#000; font-weight:bold; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" style="display:none">
+  <h2 id="hudName">—</h2>
+  <div id="floorLine">Étage 0</div>
+  <div class="hrow"><span>Monstres restants</span><b id="monsterTxt">0</b></div>
+  <div class="hrow"><span>Niveau <b id="hudLvl">1</b></span><span id="hudXpTxt">XP 0/0</span></div>
+  <div class="bar"><div id="xpFill" style="width:0%"></div></div>
+  <div class="hrow"><span>PV</span><span id="hpTxt">0/0</span></div>
+  <div class="bar"><div id="hpFill" style="width:100%"></div><span id="hpBarTxt"></span></div>
+  <div class="hrow"><span>Mana</span><span id="mpTxt">0/0</span></div>
+  <div class="bar"><div id="mpFill" style="width:100%"></div><span id="mpBarTxt"></span></div>
+  <div id="weaponLine">Mains nues</div>
+  <button id="saveBtn" title="Télécharge un fichier de sauvegarde et garde une copie dans le navigateur">💾 Sauvegarder la partie</button>
+  <button id="teamBtn" title="Gérer l'équipe : héros actif, recrues, renvoi, évolutions (touche T)">👥 Équipe</button>
+  <button id="laboBtn" title="Artéfacts, ingrédients et fabrication de potions (touche P)">🧪 Labo & Potions</button>
+  <div id="teamLine"></div>
+</div>
+
+<div id="skillbar" style="display:none"></div>
+<div id="log"></div>
+<div id="help" style="display:none">
+  <b>ZQSD / WASD / Flèches</b> : se déplacer & frapper<br>
+  <b>1-7</b> : compétences &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
+  <b>🡒 flèche rouge</b> (tous les 3 tours) : monstre le plus proche<br>
+  <b>T / bouton 👥</b> : équipe — héros actif, recrues, évolutions<br>
+  <b>P / bouton 🧪</b> : armes, artéfacts, fusions + potions<br>
+  tuez <b>tous</b> les monstres pour ouvrir le <b>portail violet</b>
+</div>
+
+<div id="overlay"><div id="modal"></div></div>
+<input type="file" id="loadFile" accept=".json,application/json" style="display:none">
+
+<script>
+'use strict';
+/* =========================================================================
+   ROYAUMES DU CHAOS — roguelike médiéval 2D (niveaux 0 → 250)
+   ========================================================================= */
+
+/* ---------- Utilitaires ---------- */
+const rnd   = n => Math.floor(Math.random()*n);
+const ri    = (a,b) => a + rnd(b-a+1);
+const choice= a => a[rnd(a.length)];
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const cheb  = (a,b) => Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y));
+
+function los(x0,y0,x1,y1){ // ligne de vue (Bresenham), murs bloquent
+  let dx=Math.abs(x1-x0), dy=Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1, err=dx-dy;
+  let x=x0, y=y0;
+  while(!(x===x1 && y===y1)){
+    const e2=2*err;
+    if(e2>-dy){ err-=dy; x+=sx; }
+    if(e2< dx){ err+=dx; y+=sy; }
+    if((x!==x1||y!==y1) && G.map[y][x]===1) return false;
+  }
+  return true;
+}
+
+/* ---------- Types de dégâts ---------- */
+const TYPE_INFO = {
+  normal :{name:'Normal',        color:'#cfcfcf'},
+  feu    :{name:'Feu',           color:'#ff7043'},
+  eau    :{name:'Eau',           color:'#4fc3f7'},
+  terre  :{name:'Terre',         color:'#bcaaa4'},
+  air    :{name:'Air',           color:'#a5d6a7'},
+  noire  :{name:'Magie noire',   color:'#ba68c8'},
+  lumiere:{name:'Lumière',       color:'#ffd54f'},
+  esprit :{name:'Magie des esprits', color:'#80cbc4'},
+};
+/* Table d'efficacité : type d'ATTAQUE -> nature du DÉFENSEUR */
+const CHART = {
+  feu    :{ air:1.5, eau:0.6 },
+  eau    :{ feu:1.5, terre:0.6 },
+  air    :{ terre:1.5, eau:0.6 },
+  terre  :{ eau:1.5, air:0.6 },
+  noire  :{ lumiere:1.5, esprit:0.75 },
+  lumiere:{ noire:1.5 },
+  esprit :{ noire:1.5, lumiere:0.75 },
+  normal :{},
+};
+const typeMult = (atk,nat) => (CHART[atk] && CHART[atk][nat]) || 1;
+
+/* ---------- Classes ---------- */
+const CLASSES = {
+  mage:   { name:'Mage',    emoji:'🧙', hp:70,  mp:60, hpG:12, mpG:8, atk:6,
+            desc:"Fragile mais dévastateur à distance. Vastes réserves de mana." },
+  tank:   { name:'Tank',    emoji:'🛡️', hp:135, mp:25, hpG:18, mpG:4, atk:8,
+            desc:"Muraille vivante. Frappes lourdes et sorts défensifs. Très peu de mana." },
+  epeiste:{ name:'Épeiste', emoji:'⚔️', hp:100, mp:40, hpG:14, mpG:6, atk:10,
+            desc:"Bretteur équilibré : dégâts rapides au corps à corps, esquive et lame de vent. Passif : vole 15% des dégâts infligés." },
+  archer: { name:'Archer',  emoji:'🏹', hp:85,  mp:50, hpG:12, mpG:7, atk:8,
+            desc:"Maître du combat à distance (flèches jusqu'à 6 cases) et de l'esquive. Passif : régénère 1 mana par tour supplémentaire." },
+};
+
+/* ---------- Compétences (la 1re est acquise dès le niveau 1) ---------- */
+const SKILLS = {
+  mage: [
+    {id:'m1', name:'Boule de Feu',        type:'feu',     mana:8,  range:4, dmg:15, effect:'damage',     desc:'Projette une sphère ardente.'},
+    {id:'m2', name:'Jet d\'Eau',          type:'eau',     mana:10, range:5, dmg:16, effect:'slow',      desc:'Longue portée : gèle partiellement la cible (lenteur 2t).'},
+    {id:'m3', name:'Rafale Tranchante',   type:'air',     mana:12, range:3, dmg:13, effect:'splash2',   desc:'Frappe les 2 ennemis les plus proches.'},
+    {id:'m4', name:'Prison de Terre',     type:'terre',   mana:13, range:3, dmg:12, effect:'root',      desc:'Immobilise la cible 2t.'},
+    {id:'m5', name:'Siphon d\'Âme',       type:'noire',   mana:16, range:3, dmg:22, effect:'drain',     desc:'Vole 50% des dégâts en PV.'},
+    {id:'m6', name:'Lumière Sacrée',      type:'lumiere', mana:12, range:5, dmg:15, effect:'holy',      desc:'Longue portée. x2 contre les morts-vivants.'},
+    {id:'m7', name:'Écho des Esprits',    type:'esprit',  mana:18, range:3, dmg:13, effect:'aoe',       desc:'Frappe tous les ennemis à ≤3 cases.'},
+  ],
+  tank: [
+    {id:'t1', name:'Frappe de Bouclier',  type:'terre',   mana:6,  range:1, dmg:12, effect:'stun',      desc:'Étourdit la cible 1 tour.'},
+    {id:'t2', name:'Mur de Pierre',       type:'terre',   mana:10, range:0, dmg:0,  effect:'shield',    desc:'-50% dégâts subis pendant 3t.'},
+    {id:'t3', name:'Onde de Choc',        type:'air',     mana:12, range:2, dmg:13, effect:'aoe',       desc:'Longue portée du tank (2 cases) : frappe tous les ennemis à ≤2 cases.'},
+    {id:'t4', name:'Vague Réconfortante', type:'eau',     mana:12, range:0, dmg:0,  effect:'heal',      desc:'Restaure 22% des PV max.'},
+    {id:'t5', name:'Colère Tellurique',   type:'terre',   mana:16, range:1, dmg:24, effect:'damage',    desc:'Frappe tellurique dévastatrice.'},
+    {id:'t6', name:'Sanctification',      type:'lumiere', mana:14, range:0, dmg:0,  effect:'cleanse',   desc:'Soigne 12% et purifie brûlure/malédiction.'},
+    {id:'t7', name:'Cri de Guerre',       type:'esprit',  mana:8,  range:0, dmg:0,  effect:'rage',      desc:'+30% dégâts pendant 3t.'},
+  ],
+  epeiste: [
+    {id:'e1', name:'Fente Rapide',        type:'normal',  mana:6,  range:1, dmg:9,  effect:'multi2',    desc:'Deux estocs fulgurents.'},
+    {id:'e2', name:'Lame de Vent',        type:'air',     mana:8,  range:3, dmg:15, effect:'damage',    desc:'Longue portée (3 cases) pour un corps à corps.'},
+    {id:'e3', name:'Danse des Lames',     type:'normal',  mana:14, range:1, dmg:9,  effect:'multi3',    desc:'Trois frappes en tourbillon.'},
+    {id:'e4', name:'Lame Ardente',        type:'feu',     mana:12, range:1, dmg:18, effect:'burn',      desc:'Enflamme la cible (brûlure 3t).'},
+    {id:'e5', name:'Riposte du Faucon',   type:'air',     mana:10, range:1, dmg:16, effect:'dodge',     cd:3, desc:'Frappe et esquive le prochain coup (recharge 3t).'},
+    {id:'e6', name:'Frappe des Esprits',  type:'esprit',  mana:16, range:1, dmg:21, effect:'pierce',    desc:'Ignore les affinités élémentaires.'},
+    {id:'e7', name:'Exécution',           type:'noire',   mana:20, range:1, dmg:24, effect:'execute',   desc:'x2 si la cible est sous 30% PV, vole 25% en PV.'},
+  ],
+  archer: [
+    {id:'a1', name:'Tir à l\'Arc',        type:'normal',  mana:3,  range:4, dmg:12, effect:'damage',    desc:'Flèche rapide et peu coûteuse.'},
+    {id:'a2', name:'Flèche Perforante',   type:'normal',  mana:10, range:4, dmg:16, effect:'pierce',    desc:'Ignore les résistances élémentaires.'},
+    {id:'a3', name:'Volée',               type:'normal',  mana:16, range:3, dmg:11, effect:'aoe',       desc:'Pluie de flèches sur tous les ennemis à ≤3 cases.'},
+    {id:'a4', name:'Jet Précis',          type:'air',     mana:10, range:5, dmg:18, effect:'damage',    desc:'Flèche longue portée (5 cases).'},
+    {id:'a5', name:'Flèche Barbelée',     type:'normal',  mana:12, range:4, dmg:14, effect:'slow',      desc:'Entrave la cible (lenteur 2t).'},
+    {id:'a6', name:'Esquive du Chasseur', type:'air',     mana:8,  range:3, dmg:12, effect:'dodge',     desc:'Tire et esquive le prochain coup.'},
+    {id:'a7', name:'Tir Mortel',          type:'noire',   mana:18, range:4, dmg:22, effect:'execute',   desc:'x2 si la cible est sous 30% PV.'},
+  ],
+};
+
+/* ---------- Évolutions de classe (1 par personnage, après 2 Fragments vaincus) ----------
+   Chaque évolution AJOUTE ses compétences au pool apprenable du personnage et donne un
+   bonus de stats (bhp/bmp/batk) appliqué une seule fois. */
+const EVOLUTIONS = {
+  mage: [
+    {id:'necro',    name:'Nécromancien',       emoji:'☠️', bhp:15, bmp:10, batk:0, desc:'Maître des âmes volées.',
+      skills:[
+        {id:'mn1', name:'Drain d\'Essence',    type:'noire',   mana:14, range:3, dmg:20, effect:'drain',   desc:'Vole 50% des dégâts en PV.'},
+        {id:'mn2', name:'Nova d\'Âmes',        type:'noire',   mana:20, range:3, dmg:15, effect:'aoe',     desc:'Explosion d\'âmes en zone.'},
+        {id:'mn3', name:'Verdict du Tombeau',  type:'noire',   mana:22, range:3, dmg:26, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+    {id:'soigneur', name:'Soigneur',           emoji:'💛', bhp:20, bmp:15, batk:0, desc:'Garde-fou de l\'équipe.',
+      skills:[
+        {id:'ms1', name:'Source de Vie',       type:'lumiere', mana:14, range:0, dmg:35, effect:'heal',    desc:'Restaure 35% des PV max.'},
+        {id:'ms2', name:'Purification',        type:'lumiere', mana:12, range:0, dmg:0,  effect:'cleanse', desc:'Soigne 12% et purifie brûlure/malédiction.'},
+        {id:'ms3', name:'Bouclier de Lumière', type:'lumiere', mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'}]},
+    {id:'buffer',   name:'Maître des Auras',   emoji:'🌟', bhp:10, bmp:20, batk:0, desc:'Buffeur : amplifie ses alliés… et lui-même.',
+      skills:[
+        {id:'mb1', name:'Hymne Guerrière',     type:'esprit',  mana:10, range:0, dmg:0,  effect:'rage',    desc:'+30% dégâts pendant 3t.'},
+        {id:'mb2', name:'Bouclier Spirituel',  type:'esprit',  mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'},
+        {id:'mb3', name:'Vague de Mana',       type:'esprit',  mana:6,  range:0, dmg:30, effect:'mana',    desc:'Restaure 30 points de mana.'}]},
+    {id:'lourd',    name:'Mage Lourd',         emoji:'🗿', bhp:40, bmp:5,  batk:2, desc:'Artillerie tellurique et blindée.',
+      skills:[
+        {id:'ml1', name:'Météore',             type:'terre',   mana:26, range:3, dmg:34, effect:'aoe',     desc:'Chute de météore en zone.'},
+        {id:'ml2', name:'Écrasement',          type:'terre',   mana:16, range:3, dmg:24, effect:'stun',    desc:'Étourdit la cible 1t.'},
+        {id:'ml3', name:'Peau de Roche',       type:'terre',   mana:10, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'}]},
+    {id:'mfeu',     name:'Mage de Feu',        emoji:'🔥', bhp:0,  bmp:10, batk:0, desc:'Spécialiste de la fournaise.',
+      skills:[
+        {id:'mf1', name:'Fournaise',           type:'feu',     mana:22, range:3, dmg:20, effect:'aoe',     desc:'Fournaise en zone.'},
+        {id:'mf2', name:'Trait Incandescent',  type:'feu',     mana:12, range:4, dmg:22, effect:'burn',    desc:'Enflamme la cible (3t).'},
+        {id:'mf3', name:'Immolation',          type:'feu',     mana:16, range:3, dmg:16, effect:'splash2', desc:'Frappe les 2 ennemis les plus proches.'}]},
+    {id:'mvent',    name:'Mage de Vent',       emoji:'🌪️', bhp:0,  bmp:10, batk:0, desc:'Tempête et foudre.',
+      skills:[
+        {id:'mv1', name:'Cyclone',             type:'air',     mana:20, range:3, dmg:17, effect:'aoe',     desc:'Cyclone en zone.'},
+        {id:'mv2', name:'Foudre',              type:'air',     mana:18, range:5, dmg:30, effect:'pierce',  desc:'Longue portée. Fulgure, ignore les résistances.'},
+        {id:'mv3', name:'Brise Létale',        type:'air',     mana:14, range:4, dmg:18, effect:'slow',    desc:'Lenteur 2t.'}]},
+    {id:'mterre',   name:'Mage de Terre',      emoji:'🪨', bhp:15, bmp:0,  batk:0, desc:'Contrôle tellurique.',
+      skills:[
+        {id:'mt1', name:'Éruption',            type:'terre',   mana:20, range:3, dmg:18, effect:'aoe',     desc:'Éruption en zone.'},
+        {id:'mt2', name:'Empalage',            type:'terre',   mana:14, range:3, dmg:22, effect:'root',    desc:'Immobilise 2t.'},
+        {id:'mt3', name:'Fracture',            type:'terre',   mana:16, range:3, dmg:20, effect:'stun',    desc:'Étourdit 1t.'}]},
+    {id:'mlum',     name:'Mage de Lumière',    emoji:'✨', bhp:0,  bmp:15, batk:0, desc:'Lumière sacrée et soins.',
+      skills:[
+        {id:'mli1',name:'Colonne Sacrée',      type:'lumiere', mana:16, range:5, dmg:24, effect:'holy',    desc:'Longue portée. x2 contre les morts-vivants.'},
+        {id:'mli2',name:'Aube Guérisseuse',    type:'lumiere', mana:14, range:0, dmg:25, effect:'heal',    desc:'Restaure 22% des PV max.'},
+        {id:'mli3',name:'Jugement Céleste',    type:'lumiere', mana:20, range:5, dmg:26, effect:'execute', desc:'Longue portée. x2 si la cible est sous 30% PV.'}]},
+    {id:'mtenebres',name:'Mage des Ténèbres',  emoji:'🌑', bhp:0,  bmp:15, batk:0, desc:'Puissance interdite.',
+      skills:[
+        {id:'mte1',name:'Étreinte Noire',      type:'noire',   mana:14, range:3, dmg:20, effect:'drain',   desc:'Vole 50% des dégâts en PV.'},
+        {id:'mte2',name:'Éclipse',             type:'noire',   mana:22, range:3, dmg:19, effect:'aoe',     desc:'Éclipse en zone.'},
+        {id:'mte3',name:'Verdict Sombre',      type:'noire',   mana:20, range:3, dmg:25, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+    {id:'mesprit',  name:'Mage des Esprits',   emoji:'👁️', bhp:0,  bmp:15, batk:0, desc:'Communion avec les âmes.',
+      skills:[
+        {id:'mes1',name:'Communion',           type:'esprit',  mana:20, range:3, dmg:16, effect:'aoe',     desc:'Onde spirituelle en zone.'},
+        {id:'mes2',name:'Blessure Fantôme',    type:'esprit',  mana:16, range:4, dmg:26, effect:'pierce',  desc:'Ignore les résistances.'},
+        {id:'mes3',name:'Murmures Glacés',     type:'esprit',  mana:12, range:4, dmg:16, effect:'slow',    desc:'Lenteur 2t.'}]},
+  ],
+  tank: [
+    {id:'tfeu',     name:'Tank de Feu',        emoji:'🔥', bhp:30, bmp:0,  batk:2, desc:'Bouclier en fusion.',
+      skills:[
+        {id:'tf1', name:'Explosion Pyrique',   type:'feu',     mana:16, range:1, dmg:16, effect:'aoe',     desc:'Explosion sur les ennemis adjacents.'},
+        {id:'tf2', name:'Frappe Volcanique',   type:'feu',     mana:12, range:1, dmg:20, effect:'burn',    desc:'Enflamme la cible (3t).'},
+        {id:'tf3', name:'Armure en Fusion',    type:'feu',     mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'}]},
+    {id:'teau',     name:'Tank d\'Eau',        emoji:'💧', bhp:35, bmp:0,  batk:0, desc:'Marée infranchissable.',
+      skills:[
+        {id:'ta1', name:'Poing de Marée',      type:'eau',     mana:12, range:1, dmg:18, effect:'slow',    desc:'Lenteur 2t.'},
+        {id:'ta2', name:'Marée Reposante',     type:'eau',     mana:14, range:0, dmg:30, effect:'heal',    desc:'Restaure 22% des PV max.'},
+        {id:'ta3', name:'Carapace de Glace',   type:'eau',     mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'}]},
+    {id:'tvent',    name:'Tank de Vent',       emoji:'🌪️', bhp:20, bmp:0,  batk:1, desc:'Rempart ouragan.',
+      skills:[
+        {id:'tv1', name:'Tornade',             type:'air',     mana:16, range:1, dmg:15, effect:'aoe',     desc:'Tornade sur les ennemis adjacents.'},
+        {id:'tv2', name:'Coup de Tempête',     type:'air',     mana:14, range:1, dmg:19, effect:'stun',    desc:'Étourdit 1t.'},
+        {id:'tv3', name:'Ouragan Défensif',    type:'air',     mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'}]},
+    {id:'tlum',     name:'Tank de Lumière',    emoji:'✨', bhp:25, bmp:8,  batk:0, desc:'Bastion sacré.',
+      skills:[
+        {id:'tl1', name:'Bastion Sacré',       type:'lumiere', mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'},
+        {id:'tl2', name:'Lumière Vengeresse',  type:'lumiere', mana:14, range:1, dmg:18, effect:'holy',    desc:'x2 contre les morts-vivants.'},
+        {id:'tl3', name:'Onde Purificatrice',  type:'lumiere', mana:14, range:0, dmg:0,  effect:'cleanse', desc:'Soigne 12% et purifie.'}]},
+    {id:'ttenebres',name:'Tank des Ténèbres',  emoji:'🌑', bhp:30, bmp:0,  batk:2, desc:'Gardien du vide.',
+      skills:[
+        {id:'tt1', name:'Drain du Gardien',    type:'noire',   mana:14, range:1, dmg:17, effect:'drain',   desc:'Vole 50% des dégâts en PV.'},
+        {id:'tt2', name:'Murmure Obscur',      type:'noire',   mana:16, range:1, dmg:14, effect:'aoe',     desc:'Ombre sur les ennemis adjacents.'},
+        {id:'tt3', name:'Caresse de l\'Ombre', type:'noire',   mana:18, range:1, dmg:22, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+    {id:'tesprit',  name:'Tank des Esprits',   emoji:'👁️', bhp:25, bmp:8,  batk:0, desc:'Ancre des âmes.',
+      skills:[
+        {id:'ts1', name:'Fracas Spectral',     type:'esprit',  mana:16, range:1, dmg:14, effect:'aoe',     desc:'Onde sur les ennemis adjacents.'},
+        {id:'ts2', name:'Ancre Spirituelle',   type:'esprit',  mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'},
+        {id:'ts3', name:'Vengeance des Âmes',  type:'esprit',  mana:16, range:1, dmg:18, effect:'drain',   desc:'Vole 50% des dégâts en PV.'}]},
+  ],
+  epeiste: [
+    {id:'efeu',     name:'Épeiste de Feu',     emoji:'🔥', bhp:0,  bmp:0,  batk:3, desc:'Lames ardentes.',
+      skills:[
+        {id:'ef1', name:'Lance de Braise',     type:'feu',     mana:12, range:3, dmg:19, effect:'burn',    desc:'Longue portée (3). Enflamme la cible (3t).'},
+        {id:'ef2', name:'Danse Infernale',     type:'feu',     mana:18, range:1, dmg:11, effect:'multi3',  desc:'Trois frappes ardentes.'},
+        {id:'ef3', name:'Crochet Ardent',      type:'feu',     mana:14, range:1, dmg:22, effect:'burn',    desc:'Enflamme la cible (3t).'}]},
+    {id:'eeau',     name:'Épeiste d\'Eau',     emoji:'💧', bhp:15, bmp:0,  batk:0, desc:'Fluide et insaisissable.',
+      skills:[
+        {id:'ee1', name:'Piqûre de Marée',     type:'eau',     mana:12, range:1, dmg:18, effect:'slow',    desc:'Lenteur 2t.'},
+        {id:'ee2', name:'Parade Liquide',      type:'eau',     mana:10, range:2, dmg:14, effect:'dodge',   desc:'Frappe et esquive le prochain coup.'},
+        {id:'ee3', name:'Torrent d\'Acier',    type:'eau',     mana:14, range:1, dmg:12, effect:'multi2',  desc:'Deux estocs liquides.'}]},
+    {id:'event',    name:'Épeiste de Vent',    emoji:'🌪️', bhp:0,  bmp:0,  batk:2, desc:'Plus vite que le vent.',
+      skills:[
+        {id:'ev1', name:'Tornade de Lames',    type:'air',     mana:18, range:1, dmg:11, effect:'multi3',  desc:'Trois frappes en tourbillon.'},
+        {id:'ev2', name:'Foulée du Vent',      type:'air',     mana:10, range:2, dmg:14, effect:'dodge',   desc:'Frappe et esquive le prochain coup.'},
+        {id:'ev3', name:'Coupe-Cyclone',       type:'air',     mana:16, range:3, dmg:15, effect:'splash2', desc:'Longue portée (3). Frappe les 2 ennemis les plus proches.'}]},
+    {id:'elum',     name:'Épeiste de Lumière', emoji:'✨', bhp:10, bmp:8,  batk:0, desc:'Lame du pèlerin.',
+      skills:[
+        {id:'el1', name:'Frappe Radieuse',     type:'lumiere', mana:14, range:1, dmg:19, effect:'holy',    desc:'x2 contre les morts-vivants.'},
+        {id:'el2', name:'Égide du Pèlerin',    type:'lumiere', mana:12, range:0, dmg:0,  effect:'shield',  desc:'-50% dégâts subis pendant 3t.'},
+        {id:'el3', name:'Aube Tranchante',     type:'lumiere', mana:18, range:1, dmg:23, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+    {id:'etenebres',name:'Épeiste des Ténèbres', emoji:'🌑', bhp:0, bmp:0, batk:3, desc:'Faucheur du vide.',
+      skills:[
+        {id:'et1', name:'Fauchage Noir',       type:'noire',   mana:18, range:1, dmg:23, effect:'execute', desc:'x2 si la cible est sous 30% PV.'},
+        {id:'et2', name:'Marque du Vide',      type:'noire',   mana:14, range:1, dmg:19, effect:'burn',    desc:'Ronge la cible (3t).'},
+        {id:'et3', name:'Danse Macabre',       type:'noire',   mana:18, range:1, dmg:11, effect:'multi3',  desc:'Trois fauchages.'}]},
+    {id:'eesprit',  name:'Épeiste des Esprits', emoji:'👁️', bhp:10, bmp:0, batk:2, desc:'Duelliste possédé.',
+      skills:[
+        {id:'es1', name:'Lame Spectrale',      type:'esprit',  mana:16, range:1, dmg:20, effect:'pierce',  desc:'Ignore les résistances.'},
+        {id:'es2', name:'Écho du Duel',        type:'esprit',  mana:14, range:1, dmg:13, effect:'multi2',  desc:'Deux frappes spectrales.'},
+        {id:'es3', name:'Souffle de l\'Aïeul', type:'esprit',  mana:16, range:1, dmg:17, effect:'drain',   desc:'Vole 50% des dégâts en PV.'}]},
+  ],
+  archer: [
+    {id:'avent',    name:'Archer de Vent',     emoji:'🌪️', bhp:0,  bmp:10, batk:0, desc:'Flèches portées par la tempête.',
+      skills:[
+        {id:'av1', name:'Rafale de Flèches',   type:'air',     mana:18, range:3, dmg:11, effect:'multi3',  desc:'Trois flèches rapides.'},
+        {id:'av2', name:'Trait Fantôme',       type:'air',     mana:16, range:5, dmg:22, effect:'pierce',  desc:'Ignore les résistances.'},
+        {id:'av3', name:'Bourrasque',          type:'air',     mana:18, range:3, dmg:14, effect:'aoe',     desc:'Bourrasque en zone.'}]},
+    {id:'afeu',     name:'Archer de Feu',      emoji:'🔥', bhp:0,  bmp:10, batk:0, desc:'Flèches enflammées.',
+      skills:[
+        {id:'af1', name:'Flèche Enflammée',    type:'feu',     mana:12, range:4, dmg:19, effect:'burn',    desc:'Enflamme la cible (3t).'},
+        {id:'af2', name:'Pluie de Feu',        type:'feu',     mana:20, range:3, dmg:16, effect:'aoe',     desc:'Pluie de feu en zone.'},
+        {id:'af3', name:'Boutefeu',            type:'feu',     mana:16, range:4, dmg:14, effect:'splash2', desc:'Frappe les 2 ennemis les plus proches.'}]},
+    {id:'aeau',     name:'Archer d\'Eau',      emoji:'💧', bhp:10, bmp:10, batk:0, desc:'Flèches de glace.',
+      skills:[
+        {id:'aa1', name:'Flèche de Glace',     type:'eau',     mana:12, range:4, dmg:17, effect:'slow',    desc:'Lenteur 2t.'},
+        {id:'aa2', name:'Torrent',             type:'eau',     mana:20, range:3, dmg:15, effect:'aoe',     desc:'Torrent en zone.'},
+        {id:'aa3', name:'Tir Noyeur',          type:'eau',     mana:16, range:5, dmg:20, effect:'pierce',  desc:'Ignore les résistances.'}]},
+    {id:'aterre',   name:'Archer de Terre',    emoji:'🪨', bhp:15, bmp:0,  batk:0, desc:'Flèches de silex.',
+      skills:[
+        {id:'at1', name:'Flèche de Silex',     type:'terre',   mana:14, range:4, dmg:18, effect:'stun',    desc:'Étourdit 1t.'},
+        {id:'at2', name:'Éboulement',          type:'terre',   mana:20, range:3, dmg:16, effect:'aoe',     desc:'Éboulement en zone.'},
+        {id:'at3', name:'Flèche Racine',       type:'terre',   mana:12, range:4, dmg:14, effect:'root',    desc:'Immobilise 2t.'}]},
+    {id:'alum',     name:'Archer de Lumière',  emoji:'✨', bhp:0,  bmp:15, batk:0, desc:'Flèches célestes.',
+      skills:[
+        {id:'al1', name:'Flèche Céleste',      type:'lumiere', mana:14, range:4, dmg:18, effect:'holy',    desc:'x2 contre les morts-vivants.'},
+        {id:'al2', name:'Aube Purificatrice',  type:'lumiere', mana:12, range:0, dmg:20, effect:'cleanse', desc:'Soigne 12% et purifie.'},
+        {id:'al3', name:'Verdict Céleste',     type:'lumiere', mana:20, range:4, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+    {id:'atenebres',name:'Archer des Ténèbres',emoji:'🌑', bhp:0,  bmp:15, batk:0, desc:'Flèches maudites.',
+      skills:[
+        {id:'an1', name:'Flèche Vampirique',   type:'noire',   mana:14, range:4, dmg:18, effect:'drain',   desc:'Vole 50% des dégâts en PV.'},
+        {id:'an2', name:'Pluie Noire',         type:'noire',   mana:20, range:3, dmg:15, effect:'aoe',     desc:'Pluie noire en zone.'},
+        {id:'an3', name:'Tir du Vide',         type:'noire',   mana:20, range:4, dmg:23, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+    {id:'aesprit',  name:'Archer des Esprits', emoji:'👁️', bhp:0,  bmp:15, batk:0, desc:'Flèches spectrales.',
+      skills:[
+        {id:'as1', name:'Flèche Spectrale',    type:'esprit',  mana:16, range:5, dmg:21, effect:'pierce',  desc:'Ignore les résistances.'},
+        {id:'as2', name:'Murmure du Chasseur', type:'esprit',  mana:12, range:4, dmg:14, effect:'slow',    desc:'Lenteur 2t.'},
+        {id:'as3', name:'Communion Sauvage',   type:'esprit',  mana:16, range:4, dmg:17, effect:'drain',   desc:'Vole 50% des dégâts en PV.'}]},
+    {id:'mousq',    name:'Mousquetaire',       emoji:'🎺', bhp:10, bmp:0,  batk:1, desc:'Poudre et acier.',
+      skills:[
+        {id:'am1', name:'Tir de Mousquet',     type:'normal',  mana:14, range:5, dmg:24, effect:'pierce',  desc:'Balle de plomb, ignore les résistances.'},
+        {id:'am2', name:'Baïonnette',          type:'normal',  mana:12, range:1, dmg:13, effect:'multi2',  desc:'Deux coups de baïonnette.'},
+        {id:'am3', name:'Poudre Noire',        type:'feu',     mana:20, range:3, dmg:17, effect:'aoe',     desc:'Explosion de poudre en zone.'}]},
+    {id:'sniper',   name:'Sniper',             emoji:'🎯', bhp:0,  bmp:0,  batk:3, desc:"Un tir, une mort. Portée exceptionnelle.",
+      skills:[
+        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:5, dmg:32, effect:'pierce',  desc:'Longue portée maximale, ignore les résistances.'},
+        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:5, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV.'},
+        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:3, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup.'}]},
+    {id:'cowboy',   name:'Cowboy',             emoji:'🤠', bhp:10, bmp:0,  batk:2, desc:'Démons, j\'arrive.',
+      skills:[
+        {id:'ac1', name:'Tir Rapide',          type:'normal',  mana:18, range:3, dmg:12, effect:'multi3',  desc:'Trois balles en rafale.'},
+        {id:'ac2', name:'Lasso',               type:'terre',   mana:12, range:3, dmg:12, effect:'root',    desc:'Immobilise 2t.'},
+        {id:'ac3', name:'Coup de Revolver',    type:'noire',   mana:18, range:4, dmg:22, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+  ],
+};
+
+/* ---------- Monstres ---------- */
+const MONSTERS = {
+  goblin:     {name:'Goblin',              emoji:'👺', hp:20,  atk:4,  xp:12,  nat:'terre',  melee:true,  ranged:false, ability:'Coup double (30%)'},
+  orc:        {name:'Orc',                 emoji:'👹', hp:38,  atk:7,  xp:18,  nat:'terre',  melee:true,  ranged:false, ability:'Charge furieuse (x2 / 3t)'},
+  squelette:  {name:'Squelette',           emoji:'💀', hp:32,  atk:6,  xp:20,  nat:'noire',  melee:true,  ranged:true, rtype:'normal', ability:'Réanimation (1x, 40% PV)'},
+  dragon:     {name:'Dragon',              emoji:'🐉', hp:65,  atk:10, xp:35,  nat:'feu',    melee:true,  ranged:true, rtype:'feu',    ability:'Souffle brûlant'},
+  liche:      {name:'Liche',               emoji:'☠️', hp:48,  atk:11, xp:40,  nat:'noire',  melee:false, ranged:true, rtype:'noire',  ability:'Drain de vie & invocation'},
+  chevalier:  {name:'Chevalier Squelette', emoji:'🦴', hp:75,  atk:9,  xp:32,  nat:'noire',  melee:true,  ranged:false, ability:'Garde d\'os (bouclier)'},
+  demon:      {name:'Démon',               emoji:'😈', hp:58,  atk:12, xp:45,  nat:'noire',  melee:true,  ranged:true, rtype:'noire',  ability:'Malédiction (-25% dégâts, 3t)'},
+  granddemon: {name:'Grand Démon',         emoji:'👿', hp:115, atk:16, xp:75,  nat:'noire',  melee:true,  ranged:true, rtype:'noire',  ability:'Aura infernale (zone)'},
+  roidemon:   {name:'Roi Démon',           emoji:'👑', hp:140, atk:20, xp:110, nat:'noire',  melee:true,  ranged:true, rtype:'noire',  ability:'Nova du chaos & soin'},
+  fragment:   {name:'Fragment du Chaos',   emoji:'🔮', hp:130, atk:12, xp:220, nat:'noire',  melee:true,  ranged:true, rtype:'noire',  ability:'Éclat du chaos, régénération'},
+  chaosgod:   {name:'Dieu du Chaos',       emoji:'🌌', hp:380, atk:13, xp:9999,nat:'esprit', melee:true,  ranged:true, rtype:'noire',  ability:'Toutes les capacités, portée 5'},
+};
+
+/* Quel type de monstre peut apparaître par étage (un seul type par étage) */
+function floorPool(f){
+  if (f<=0)   return [];
+  if (f<10)   return ['goblin'];
+  if (f<30)   return ['orc'];
+  if (f<50)   return ['orc','goblin'];
+  if (f<100)  return ['orc','goblin','dragon','squelette'];
+  if (f<150)  return ['orc','goblin','dragon','squelette','liche','chevalier'];
+  if (f<200)  return ['orc','goblin','dragon','squelette','liche','chevalier','demon'];
+  if (f<240)  return ['orc','goblin','dragon','squelette','liche','chevalier','demon','granddemon'];
+  if (f<250)  return ['roidemon'];
+  return [];
+}
+
+/* ---------- Armes par classe ---------- */
+const WEAPON_NAMES = {
+  mage:   ['Bâton de Chêne','Bâton Runique','Bâton des Braises','Sceptre d\'Abyss','Bâton du Néant','Canne du Chaos'],
+  tank:   ['Marteau Rouillé','Hache de Guerre','Marteau du Bastion','Fléau du Mont','Broie-Chaoses','Poing du Jugement'],
+  epeiste:['Épée Usée','Lame d\'Acier','Épée du Crépuscule','Rapière du Vent','Lame du Vengeur','Mille-Lames'],
+  archer: ['Arc de Chasse','Arc Long','Arc du Faucon','Arbalète de Guerre','Arc du Crépuscule','Arc du Chaos'],
+};
+function genWeapon(f, cls){
+  const idx = clamp(Math.floor(f/42), 0, 5);
+  let name = WEAPON_NAMES[cls][idx];
+  const avgHP = 25*(1+f*0.5);
+  let flat = Math.min(Math.round(3 + f*0.42), Math.round(avgHP*0.45)); // jamais de one-shot
+  let pct  = Math.min(Math.round(25 + f*0.85), 160);
+  let epic = Math.random()<0.18;
+  if (epic){ name = '✦ '+name; flat=Math.round(flat*1.25); pct=Math.round(pct*1.2); }
+  const spec = choice(WEAPON_SPECS);
+  return {name, flat, pct, epic, floor:f, spec:spec.id, cls, lvl:1};
+}
+
+/* ---------- FUSION : 2 exemplaires identiques (même niveau) → niveau +1 ----------
+   MAXFUSE = niveau maximum d'un artefact ou d'une arme : effet ×8 au sommet.
+   Armes : chaque niveau au-dessus de 1 augmente att et % sorts de +20% (×2,4 au niv 8). */
+const MAXFUSE = 8;
+function wLvlMult(w){ return w? 1 + 0.2*((w.lvl||1)-1) : 1; }
+function lvlTag(l){ return `(niv ${l||1}/${MAXFUSE})`; }
+function weaponStatLine(w){
+  const lm=wLvlMult(w), ws=weaponSpecOf(w);
+  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts${(w.lvl||1)>1? ' • NIV '+(w.lvl||1)+'/'+MAXFUSE:''} • ${ws? ws.emoji+' '+ws.name:''}`;
+}
+
+/* ---------- Spécialités d'armes (une par arme générée) ---------- */
+const WEAPON_SPECS = [
+  {id:'vampirique',  name:'Vampirique',   emoji:'🩸', desc:'vole 10% des dégâts infligés en PV'},
+  {id:'brulante',    name:'Brûlante',     emoji:'🔥', desc:'enflamme la cible au corps à corps (2t)'},
+  {id:'lourde',      name:'Lourde',       emoji:'⚖️', desc:'+50% de bonus d\'attaque de base supplémentaires'},
+  {id:'mystique',    name:'Mystique',     emoji:'🔮', desc:'+10% dégâts des compétences'},
+  {id:'protectrice', name:'Protectrice',  emoji:'🛡️', desc:'-10% dégâts subis'},
+];
+function weaponSpecOf(w){ return w? WEAPON_SPECS.find(s=>s.id===w.spec) : null; }
+
+/* ---------- Artefacts (butin à équiper, 2 emplacements par héros) ----------
+   Chaque artefact a un NIVEAU (1 à 8) : l'effet est multiplié par le niveau.
+   Deux exemplaires identiques de même niveau, dans le sac → fusion niveau +1. */
+const ARTIFACTS = [
+  {id:'coeur',  name:'Cœur de Titan',       emoji:'❤️', desc:'+40 PV max par niveau'},
+  {id:'larme',  name:'Larme de Sorcier',    emoji:'💙', desc:'+25 mana max par niveau'},
+  {id:'griffe', name:'Griffe Affûtée',      emoji:'🐾', desc:'+8 attaque de base par niveau'},
+  {id:'oeil',   name:'Œil du Chaos',        emoji:'👁️', desc:'+20% dégâts des compétences par niveau'},
+  {id:'coupe',  name:'Coupe-Sang',          emoji:'🗡️', desc:'vole 12% des dégâts infligés en PV, par niveau'},
+  {id:'pierre', name:'Pierre d\'Endurance', emoji:'🪨', desc:'-15% dégâts subis par niveau (max -70%)'},
+  {id:'plume',  name:'Plume de Célérité',   emoji:'🪶', desc:'+1 mana par tour, par niveau'},
+  {id:'etoile', name:'Étoile du Matin',     emoji:'⭐', desc:'+1 PV de régénération naturelle, par niveau'},
+];
+const ARTIFACT_SLOTS = 2;
+function artifactEffect(a, lvl){
+  switch(a.id){
+    case 'coeur':  return `+${40*lvl} PV max`;
+    case 'larme':  return `+${25*lvl} mana max`;
+    case 'griffe': return `+${8*lvl} attaque de base`;
+    case 'oeil':   return `+${20*lvl}% dégâts des compétences`;
+    case 'coupe':  return `vole ${12*lvl}% des dégâts infligés en PV`;
+    case 'pierre': return `-${Math.min(70,15*lvl)}% dégâts subis`;
+    case 'plume':  return `+${lvl} mana par tour`;
+    case 'etoile': return `+${lvl} PV de régénération naturelle`;
+  }
+  return a.desc;
+}
+
+/* ---------- Ingrédients de potion (butin des monstres) ---------- */
+const INGREDIENTS = {
+  herbe:   {name:'Herbe de Lumière',   emoji:'🌿'},
+  champi:  {name:'Champignon des Ombres', emoji:'🍄'},
+  larmeG:  {name:'Larme de Glace',     emoji:'❄️'},
+  cendre:  {name:'Cendre Démoniaque',  emoji:'🔥'},
+  os:      {name:'Os Millénaire',      emoji:'🦴'},
+  essence: {name:'Essence d\'Étoile',  emoji:'✨'},
+};
+/* chances relatives de drop */
+const ING_WEIGHTS = { herbe:30, champi:22, larmeG:18, cendre:15, os:10, essence:5 };
+
+/* ---------- Recettes de potion ---------- */
+const RECIPES = [
+  {id:'soin',     name:'Potion de Soin',    emoji:'🧪', ing:{herbe:2},                desc:'restaure 35% des PV max du héros actif'},
+  {id:'mana',     name:'Potion de Mana',    emoji:'💙', ing:{larmeG:2},               desc:'restaure 50% du mana max du héros actif'},
+  {id:'purifie',  name:'Élixir Purifiant',  emoji:'✨', ing:{herbe:1, champi:1},      desc:'retire poison, brûlure et malédiction, soigne 10% des PV'},
+  {id:'force',    name:'Philtre de Furie',  emoji:'💢', ing:{cendre:1, os:1},         desc:'+30% dégâts pendant 3 tours'},
+  {id:'bouclier', name:'Breuvage du Bastion', emoji:'🛡️', ing:{os:1, essence:1},     desc:'-50% dégâts subis pendant 3 tours'},
+];
+
+/* =========================================================================
+   ÉTAT GLOBAL
+   ========================================================================= */
+const SIZE=50, T=26;
+const G = {
+  state:'menu', floor:0, turn:0,
+  player:null, team:[], startCls:null,       // équipe (max 4) + classe de départ
+  fragments:0, evoTokens:0,                  // Fragments vaincus / évolutions en attente
+  modalQueue:[],                             // modales en attente (niveau, recrue, évolution…)
+  bag:{artifacts:[], weapons:[], ing:{}},   // butin : artefacts + armes non équipés + ingrédients
+  potions:{},                                // potions fabriquées (id → quantité)
+  monsters:[],
+  map:null, explored:null, exit:null, exitLocked:false,
+  pendingLevels:0, floats:[], keys:{},
+};
+
+/* ---------- Canvas ---------- */
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+function resize(){ cv.width=innerWidth; cv.height=innerHeight; }
+addEventListener('resize', resize); resize();
+
+/* =========================================================================
+   GÉNÉRATION D'ÉTAGE (50x50, aléatoire, connexe)
+   ========================================================================= */
+function genFloor(){
+  const grid = Array.from({length:SIZE},()=>Array(SIZE).fill(1)); // 1=mur
+  let x=25,y=25, carved=1, steps=0;
+  grid[25][25]=0;
+  while(carved<1080 && steps<80000){
+    steps++;
+    // uniquement 4 directions : garantit la connexité de toutes les cases creusées
+    const d=choice([[1,0],[-1,0],[0,1],[0,-1]]);
+    x=clamp(x+d[0],1,SIZE-2); y=clamp(y+d[1],1,SIZE-2);
+    if(grid[y][x]===1){ grid[y][x]=0; carved++; }
+  }
+  const start={x:25,y:25};
+  // BFS distances depuis le départ
+  const dist=Array.from({length:SIZE},()=>Array(SIZE).fill(-1));
+  dist[start.y][start.x]=0;
+  const q=[start];
+  while(q.length){
+    const c=q.shift();
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=c.x+dx, ny=c.y+dy;
+      if(nx>=0&&ny>=0&&nx<SIZE&&ny<SIZE&&grid[ny][nx]===0&&dist[ny][nx]<0){
+        dist[ny][nx]=dist[c.y][c.x]+1; q.push({x:nx,y:ny});
+      }
+    }
+  }
+  // sortie = case praticable la plus éloignée
+  let exit={x:start.x,y:start.y}, best=-1;
+  for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+    if(grid[yy][xx]===0 && dist[yy][xx]>best){ best=dist[yy][xx]; exit={x:xx,y:yy}; }
+  }
+  return {grid, start, exit, dist};
+}
+
+function makeMonster(type, x, y, mL, isBoss, bossNum){
+  const d=MONSTERS[type];
+  const hpF = 1+0.4*(mL-1), atkF = 1+0.15*(mL-1);
+  const hp = Math.round(d.hp*hpF*(isBoss ? (type==='chaosgod'?1.5:2) : 1));
+  let name = d.name;
+  if (isBoss && type==='fragment') name = 'Fragment du Dieu du Chaos n°'+bossNum;
+  return {
+    type, def:d, name, emoji:d.emoji, x, y, mL, isBoss:!!isBoss,
+    hp, maxhp:hp, atk:Math.round(d.atk*(type==='chaosgod' ? 1+0.06*(mL-1) : atkF)),
+    range: type==='chaosgod'?5:3,
+    statuses:{burn:0,slow:0,root:0,stun:0,shield:0},
+    revived:false, cd:0, summons:0, active:false,
+  };
+}
+
+function spawnFloor(){
+  const f=G.floor, p=G.player;
+  const gen=genFloor();
+  G.map=gen.grid; G.exit=gen.exit; G.explored=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
+  p.x=gen.start.x; p.y=gen.start.y; p.face=[1,0];
+  G.monsters=[];
+  G.exitLocked=false;
+
+  /* Bande de monstres d'un SEUL type (1 monstre max par case) — plus dense
+     sur les étages tardifs, plus rare sur le tout dernier palier */
+  const pool=floorPool(f);
+  if(pool.length){
+    const type=choice(pool);
+    let count=ri(10,16);
+    if(f>=240) count=ri(6,10);       // uniquement rois démons : gauntlet final
+    else if(f>=200) count=ri(8,12);  // grands démons
+    const spots=[];
+    for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+      if(G.map[yy][xx]===0 && gen.dist[yy][xx]>=12 && !(xx===G.exit.x&&yy===G.exit.y)) spots.push({x:xx,y:yy});
+    }
+    for(let i=0;i<count && spots.length;i++){
+      const s=spots.splice(rnd(spots.length),1)[0];
+      const mL=clamp(Math.round(p.level*0.55 + f*0.45)+ri(-1,1), 1, 999);
+      G.monsters.push(makeMonster(type,s.x,s.y,mL,false));
+    }
+    log(`⚔ ${count} ${MONSTERS[type].name}s bloquent le portail — tuez-les tous pour descendre !`);
+  }
+  // le portail est scellé tant qu'un monstre vit
+  G.exitLocked = G.monsters.length>0;
+  if(f===0) G.exitLocked=false;
+  // Boss : Fragment du Dieu du Chaos tous les 10 étages (10 → 240)
+  if(f>0 && f<250 && f%10===0){
+    const bossNum=f/10;
+    const spots=[];
+    for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+      if(G.map[yy][xx]===0 && gen.dist[yy][xx]>=25 && !(xx===G.exit.x&&yy===G.exit.y)) spots.push({x:xx,y:yy});
+    }
+    const s=spots.length?choice(spots):{x:G.exit.x,y:G.exit.y-1};
+    const mL=p.level+2;
+    G.monsters.push(makeMonster('fragment',s.x,s.y,mL,true,bossNum));
+    G.exitLocked=true;
+    log(`🔮 Le Fragment n°${bossNum} rôde dans cet étage ! Vainquez-le, ainsi que toute la horde, pour ouvrir le portail.`);
+  }
+  // Étage 250 : le Dieu du Chaos
+  if(f===250){
+    const mL=p.level+5;
+    G.monsters.push(makeMonster('chaosgod',25,25,mL,true));
+    G.exitLocked=true;
+    log('🌌 LE DIEU DU CHAOS se dresse devant vous. Portée : 5 cases !');
+  }
+  if(f===0) log('🕊 Étage 0 — sanctuaire paisible. Trouvez le portail violet pour commencer la descente.');
+  computeVisible();
+}
+
+/* =========================================================================
+   VISIBILITÉ (brouillard de guerre)
+   ========================================================================= */
+const VISR=9;
+function computeVisible(){
+  G.vis=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
+  const p=G.player;
+  for(let dy=-VISR;dy<=VISR;dy++)for(let dx=-VISR;dx<=VISR;dx++){
+    const x=p.x+dx, y=p.y+dy;
+    if(x<0||y<0||x>=SIZE||y>=SIZE) continue;
+    if(dx*dx+dy*dy<=VISR*VISR && los(p.x,p.y,x,y)){ G.vis[y][x]=true; G.explored[y][x]=true; }
+  }
+}
+
+/* =========================================================================
+   JOUEUR
+   ========================================================================= */
+function makePlayer(clsId, level=1){
+  const c=CLASSES[clsId];
+  level=Math.max(1, level|0);
+  const p={
+    cls:clsId, name:c.name, emoji:c.emoji, evo:null,
+    level:1, xp:0,
+    maxhp:c.hp, hp:c.hp, maxmp:c.mp, mp:c.mp,
+    atk:c.atk, hpG:c.hpG, mpG:c.mpG,
+    skills:[], weapon:null, artifacts:[], x:25, y:25, face:[1,0],
+    statuses:{burn:0,curse:0,def:0,rage:0,dodge:0,poison:0,stun:0,slow:0},
+  };
+  /* croissance des niveaux (pour un compagnon qui rejoint en cours de route) */
+  for(let l=2;l<=level;l++){
+    p.level=l;
+    p.maxhp+=p.hpG; p.maxmp+=p.mpG;
+  }
+  p.hp=p.maxhp; p.mp=p.maxmp;
+  /* compétences auto-granties selon le niveau d'arrivée (1 comp. / 3 niveaux) */
+  const nSkills=clamp(1+Math.floor((level-1)/3), 1, SKILLS[clsId].length);
+  p.skills=SKILLS[clsId].slice(0,nSkills).map(d=>({def:d, up:0, cool:0}));
+  return p;
+}
+/* pool de compétences apprenables : base de classe + compétences d'évolution */
+function skillPool(p){
+  let pool=SKILLS[p.cls].slice();
+  if(p.evo){
+    const e=EVOLUTIONS[p.cls].find(x=>x.id===p.evo);
+    if(e){ e.skills.forEach(s=>s.evoName=e.name); pool=pool.concat(e.skills); }
+  }
+  return pool;
+}
+/* applique une évolution (bonus de stats + nouvelles compétences au pool) */
+function applyEvolution(p, evoDef){
+  p.evo=evoDef.id;
+  p.name=evoDef.name; p.emoji=evoDef.emoji;
+  p.maxhp+=evoDef.bhp; p.hp=Math.min(p.maxhp, p.hp+evoDef.bhp);
+  p.maxmp+=evoDef.bmp; p.mp=Math.min(p.maxmp, p.mp+evoDef.bmp);
+  p.atk+=evoDef.batk;
+  log(`🌟 ${CLASSES[p.cls].name} a évolué en ${evoDef.emoji} ${evoDef.name} ! (+${evoDef.bhp} PV max, +${evoDef.bmp} mana max, +${evoDef.batk} att) Ses compétences s'ajoutent au pool.`, '#ffd54f');
+}
+const xpNext = lvl => 45 + (lvl-1)*40;
+
+function hasArtifact(p,id){ return p.artifacts && p.artifacts.some(a=>a.id===id); }
+function artifactLvl(p,id){ const a=(p.artifacts||[]).find(x=>x.id===id); return a? (a.lvl||1):0; }
+function weaponMult(){
+  const p=G.player;
+  let m = 1 + (p.weapon? (p.weapon.pct*wLvlMult(p.weapon))/100 : 0);
+  if(p.weapon && p.weapon.spec==='mystique') m*=1.10;   // arme Mystique
+  if(hasArtifact(p,'oeil')) m*= 1 + 0.20*artifactLvl(p,'oeil'); // artefact Œil du Chaos
+  return m;
+}
+function weaponFlat(){
+  const p=G.player;
+  let f = p.weapon? Math.round(p.weapon.flat*wLvlMult(p.weapon)) : 0;
+  if(p.weapon && p.weapon.spec==='lourde') f=Math.round(f*1.5); // arme Lourde
+  return f;
+}
+const MAXUP = 5; // rangs max d'amélioration par compétence (+25% chacun)
+function skillDmg(sk){
+  const p=G.player;
+  return Math.round((sk.def.dmg + p.level*1.6) * (1+0.25*sk.up) * weaponMult() * (p.statuses.curse>0?0.75:1));
+}
+function playerAtk(){
+  const p=G.player;
+  const atk = p.atk + p.level + weaponFlat() + (hasArtifact(p,'griffe')? 8*artifactLvl(p,'griffe') : 0);
+  return Math.round(atk * (p.statuses.rage>0?1.3:1) * (p.statuses.curse>0?0.75:1));
+}
+/* ---------- Spécialités des attaques (affichées sous l'amélioration) ---------- */
+const RANGE_CAP={ mage:5, tank:2, epeiste:3, archer:5 }; // longue portée max par classe
+function skillSpec(sk){
+  const d=sk.def, cap=RANGE_CAP[G.player? G.player.cls : 'mage']||3;
+  if((d.range||1)>=cap)                        return `🏹 Longue portée (max ${cap} cases)`;
+  if(d.effect==='execute')                     return '💥 Dégâts lourds (x2 si cible affaiblie)';
+  if(['aoe','splash2','multi3'].includes(d.effect)) return '⚔ Attaque de zone';
+  if(['slow','root','stun','burn'].includes(d.effect)) return '🕸 Effet de statut';
+  if(['shield','rage','heal','cleanse','mana','dodge'].includes(d.effect)) return '💫 Buff / soin du héros';
+  if(d.effect==='drain')                       return '🩸 Vol de vie';
+  if(d.effect==='pierce')                      return '🎯 Perforante (ignore les résistances)';
+  if(d.effect==='multi2')                      return '⚔ Frappe multiple';
+  return '⚔ Dégâts ciblés';
+}
+
+/* =========================================================================
+   JOURNAL & HUD
+   ========================================================================= */
+const logEl=document.getElementById('log');
+function log(msg, color){
+  const d=document.createElement('div');
+  d.textContent=msg; if(color) d.style.color=color;
+  logEl.appendChild(d);
+  while(logEl.children.length>30) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop=logEl.scrollHeight;
+}
+const $=id=>document.getElementById(id);
+function updateHUD(){
+  const p=G.player; if(!p) return;
+  $('hudName').textContent=p.emoji+' '+p.name;
+  $('hudLvl').textContent=p.level;
+  $('floorLine').textContent='Étage '+G.floor+(G.floor===250?' — SOMMET':' / 250');
+  const mtxt=$('monsterTxt');
+  if(G.monsters.length>0){
+    mtxt.textContent=G.monsters.length;
+    mtxt.style.color=G.monsters.some(m=>m.isBoss)? '#ce93d8':'#ff8a80';
+  } else {
+    mtxt.textContent=G.floor===250? '—':'✓ aucun';
+    mtxt.style.color='#9ccc65';
+  }
+  $('hpTxt').textContent=Math.max(0,p.hp)+'/'+p.maxhp;
+  $('mpTxt').textContent=p.mp+'/'+p.maxmp;
+  $('hudXpTxt').textContent='XP '+p.xp+'/'+xpNext(p.level);
+  $('xpFill').style.width=Math.min(100,p.xp/xpNext(p.level)*100)+'%';
+  $('hpFill').style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';
+  $('mpFill').style.width=clamp(p.mp/p.maxmp*100,0,100)+'%';
+  $('hpBarTxt').textContent='PV '+Math.max(0,p.hp)+'/'+p.maxhp;
+  $('mpBarTxt').textContent='Mana '+p.mp+'/'+p.maxmp;
+  $('weaponLine').textContent=p.weapon
+    ? '🗡 '+p.weapon.name+' ('+weaponStatLine(p.weapon)+')'
+    : 'Mains nues';
+  const tl=$('teamLine'), ai=G.team.indexOf(p);
+  tl.innerHTML=G.team.map((m,i)=> i===ai
+    ? `<b style="color:#ffd54f" title="${m.name} (actif)">${m.emoji}</b>`
+    : `<span style="opacity:.55" title="${m.name}">${m.emoji}</span>`).join(' ');
+  tl.style.color=G.evoTokens>0? '#ffd54f':'';
+  renderSkillbar();
+}
+function typeTag(t){
+  const i=TYPE_INFO[t];
+  return `<span class="typeTag" style="background:${i.color}">${i.name}</span>`;
+}
+function renderSkillbar(){
+  const p=G.player, bar=$('skillbar');
+  bar.innerHTML='';
+  p.skills.forEach((sk,i)=>{
+    const s=document.createElement('div');
+    const dis = (p.mp<sk.def.mana || sk.cool>0) ? 'disabled':'';
+    s.className='slot '+dis;
+    s.innerHTML=`<span class="key">${i+1}</span> <span class="sname">${sk.def.name}</span>
+      <div class="stype">${typeTag(sk.def.type)}</div>
+      <div class="smana">${sk.cool>0? '⏳ recharge '+sk.cool+'t' : sk.def.mana+' mana'} • dég ${sk.def.dmg? skillDmg(sk):'—'}${sk.def.range?' • portée '+sk.def.range:''}</div>
+      <div class="srank">${sk.up>0? (sk.up>=MAXUP? '★ MAX (+'+sk.up*25+'% dégâts)' : '★'.repeat(sk.up)+' +'+(sk.up*25)+'% dégâts') : 'non améliorée'}</div>
+      <div class="sspec">⚙ ${skillSpec(sk)}${sk.def.evoName? ' — voie '+sk.def.evoName:''}</div>`;
+    s.onclick=()=>castSkill(i);
+    bar.appendChild(s);
+  });
+}
+
+/* =========================================================================
+   MODALES
+   ========================================================================= */
+const overlay=$('overlay'), modal=$('modal');
+let modalOpen=false;
+function showModal(html, buttons){
+  modalOpen=true; G.state='modal';
+  modal.innerHTML=html;
+  buttons.forEach(b=>{
+    const el=document.createElement('button');
+    el.className='btn'+(b.cls? ' '+b.cls:''); el.innerHTML=b.label;
+    el.onclick=()=>{ overlay.style.display='none'; modalOpen=false; G.state='play'; b.cb&&b.cb(); updateHUD(); };
+    modal.appendChild(el);
+  });
+  overlay.style.display='flex';
+}
+
+/* ---------- File de modales : niveau, recrue et évolution peuvent se déclencher
+   en cascade (ex : sort de zone qui tue le Fragment) — elles s'enchaînent proprement ---------- */
+function pumpModals(){
+  if(modalOpen || !G.modalQueue.length) return;
+  if(G.state==='dead' || G.state==='win'){ G.modalQueue.length=0; return; }
+  const q=G.modalQueue.shift();
+  if(q.tag==='level'){
+    if(G.pendingLevels>0) openLevelUp();
+  } else showModal(q.html, q.buttons);
+}
+function queueModal(html, buttons, tag){
+  G.modalQueue.push({html, buttons, tag});
+  pumpModals();
+}
+function queueLevelUp(){
+  if(G.pendingLevels<=0) return;
+  if(modalOpen || G.modalQueue.some(q=>q.tag==='level')) return; // sera relancée à la fermeture
+  G.modalQueue.push({tag:'level'});
+  pumpModals();
+}
+
+function showClassSelect(){
+  G.state='modal';
+  let html=`<h1>⚔ ROYAUMES DU CHAOS ⚔</h1>
+    <p>Descendez les 250 étages des donjons et affrontez le <b style="color:#ba68c8">Dieu du Chaos</b>.
+    Chaque étage est hanté par une bande de monstres : <b>tuez-les tous</b> pour ouvrir le portail.
+    Tous les 10 étages, un <b style="color:#ce93d8">Fragment du Dieu</b> garde le passage.
+    Choisissez votre voie :</p><div class="classes">`;
+  for(const id in CLASSES){
+    const c=CLASSES[id], s0=SKILLS[id][0];
+    html+=`<div class="ccard" data-cls="${id}">
+      <div class="cemoji">${c.emoji}</div><h2>${c.name}</h2>
+      <div class="cstats">PV ${c.hp} (+${c.hpG}/niv) • Mana ${c.mp} (+${c.mpG}/niv) • Att ${c.atk}</div>
+      <p class="cdesc">${c.desc}</p>
+      <p class="cdesc" style="color:#8d8d99">Compétence de départ : <b style="color:#ffd54f">${s0.name}</b> ${typeTag(s0.type)}</p>
+    </div>`;
+  }
+  html+='</div>';
+  modal.innerHTML=html;
+  overlay.style.display='flex';
+  modal.querySelectorAll('.ccard').forEach(el=>{
+    el.onclick=()=>{
+      overlay.style.display='none';
+      startGame(el.dataset.cls);
+    };
+  });
+
+  /* --- zone sauvegarde : continuer / charger --- */
+  const zone=document.createElement('div');
+  zone.className='loadzone';
+  const local=readLocalSave();
+  const localOk=local && (
+    ((local.v===2 || local.v===3 || local.v===SAVE_V) && Array.isArray(local.team) && local.team.length && CLASSES[local.team[0].cls])
+    || ((local.v===1 || local.v===2) && local.player && CLASSES[local.player.cls]));
+  if(localOk){
+    const first=(local.v===2 || local.v===3 || local.v===SAVE_V)? local.team[local.activeIdx||0] : local.player;
+    const c=CLASSES[first.cls];
+    const extra=local.v>=2 && Array.isArray(local.team) && local.team.length>1? ` + ${local.team.length-1} compagnon${local.team.length>2?'s':''}` : '';
+    const b=document.createElement('button');
+    b.className='btn';
+    b.innerHTML=`📂 Continuer la partie <span class="sub">${c.emoji} ${c.name} niveau ${first.level}${extra} • étage ${local.floor} — sauvegarde du navigateur</span>`;
+    b.onclick=()=>{
+      try{ loadGame(local); }
+      catch(e){ showSaveError(); }
+    };
+    zone.appendChild(b);
+  }
+  const bf=document.createElement('button');
+  bf.className='btn';
+  bf.innerHTML=`📁 Charger une partie depuis un fichier… <span class="sub">Sélectionnez un fichier .json précédemment téléchargé</span>`;
+  bf.onclick=()=>{ try{ $('loadFile').click(); }catch(e){} };
+  zone.appendChild(bf);
+  modal.appendChild(zone);
+}
+
+/* ---------- Montée de niveau ---------- */
+function gainXp(n){
+  const p=G.player;
+  p.xp+=n;
+  while(p.xp>=xpNext(p.level)){
+    p.xp-=xpNext(p.level);
+    p.level++;
+    p.maxhp+=p.hpG; p.hp=Math.min(p.maxhp, p.hp+Math.round(p.maxhp*0.5));
+    p.maxmp+=p.mpG; p.mp=Math.min(p.maxmp, p.mp+Math.round(p.maxmp*0.5));
+    G.pendingLevels++;
+    log(`🌟 NIVEAU ${p.level} ! +${p.hpG} PV max, +${p.mpG} mana max.`, '#ffd54f');
+  }
+  queueLevelUp();
+}
+function openLevelUp(){
+  const p=G.player;
+  G.pendingLevels--;
+  const all=skillPool(p), known=p.skills.map(s=>s.def.id);
+  const unlearned=all.filter(s=>!known.includes(s.id));
+  let html=`<h1>🌟 Niveau ${p.level} atteint !</h1>
+    <p>Gain automatique : <b>+${p.hpG} PV max</b> et <b>+${p.mpG} mana max</b> (déjà appliqués).</p>
+    <p>Choisissez votre récompense${G.pendingLevels>0?` <i>(encore ${G.pendingLevels} après celle-ci)</i>:` : ':'}</p>
+    <h3>📖 Apprendre une nouvelle compétence</h3>`;
+  const buttons=[];
+  if(unlearned.length){
+    unlearned.slice(0,3).forEach(s=>{
+      buttons.push({label:`✨ ${s.name} — ${s.mana} mana, dég ${s.dmg||'—'}<span class="sub">${s.desc}</span>`,
+        cb:()=>{ p.skills.push({def:s,up:0,cool:0}); log(`📖 Appris : ${s.name} !`, '#ffd54f'); afterLevelChoice(); }});
+    });
+  } else {
+    html+='<p style="color:#8d8d99"><i>Toutes les compétences de votre classe sont déjà acquises.</i></p>';
+  }  html+='<h3>⚡ Améliorer une compétence (+25% dégâts)</h3>';
+  const upgradable=p.skills.filter(sk=>sk.up<MAXUP);
+  if(upgradable.length===0 && unlearned.length===0){
+    html+='<p style="color:#8d8d99"><i>Toutes vos compétences sont au rang maximum.</i></p>';
+  }
+  upgradable.forEach(sk=>{
+    buttons.push({label:`⬆ ${sk.def.name} ${sk.up>0?'(actuel +'+sk.up*25+'%)':''}<span class="sub">Dégâts actuels : ${sk.def.dmg? skillDmg(sk):'—'} → ${sk.def.dmg? Math.round(skillDmg(sk)*1.25):'—'} (max +${MAXUP*25}%)</span>`,
+      cb:()=>{ sk.up++; log(`⚡ ${sk.def.name} améliorée ! (+25% dégâts)`, '#9ccc65'); afterLevelChoice(); }});
+  });
+  if(unlearned.length===0 && upgradable.length===0){
+    buttons.push({label:`💪 Entraînement physique <span class="sub">+15 PV max et +5 mana max en permanence</span>`,
+      cb:()=>{ p.maxhp+=15; p.hp+=15; p.maxmp+=5; p.mp+=5; log('💪 +15 PV max, +5 mana max.', '#9ccc65'); afterLevelChoice(); }});
+  }
+  showModal(html, buttons);
+}
+function afterLevelChoice(){
+  queueLevelUp();
+  updateHUD();
+}
+
+/* ---------- Arme de fin d'étage : part dans le sac, équipable/fusionnable au Labo ---------- */
+function offerWeapon(){
+  const p=G.player, w=genWeapon(G.floor, p.cls);
+  G.bag.weapons.push(w);
+  const ws=weaponSpecOf(w);
+  showModal(`<h1>🗡 Butin de fin d'étage</h1>
+    <p>En franchissant le portail, vous découvrez une arme digne de votre classe.
+    Elle rejoint votre sac — à équiper maintenant, ou à équiper/fusionner plus tard dans le 🧪 Labo (touche P) :</p>
+    <p style="font-size:16px;color:#ffd54f">${w.name} <i>(${CLASSES[p.cls].name})</i></p>
+    <p>+${w.flat} attaque de base &nbsp;•&nbsp; +${w.pct}% dégâts des compétences</p>
+    <p style="color:#ce93d8">Spécialité : ${ws.emoji} <b>${ws.name}</b> — ${ws.desc}</p>`,
+    [
+      {label:'⚔ Équiper cette arme maintenant <span class="sub">votre arme actuelle part dans le sac</span>', cb:()=>{ equipWeapon(G.team.indexOf(p), w); }},
+      {label:'🎒 Ranger dans le sac <span class="sub">à équiper ou fusionner plus tard via le 🧪 Labo</span>', cb:()=>{ log('🎒 '+w.name+' rangée dans le sac (🧪 Labo pour l\'équiper ou la fusionner).','#8d8d99'); }},
+    ]);
+}
+
+/* =========================================================================
+   ÉQUIPE : recrues (Fragments), évolutions (2 Fragments), onglet 👥
+   ========================================================================= */
+const TEAM_MAX=4;
+
+/* un compagnon rejoint après la victoire sur un Fragment :
+   classe aléatoire jamais identique à la classe de départ, 3 niveaux de retard */
+function offerCompanion(){
+  if(G.team.length>=TEAM_MAX){ log('👥 Équipe complète (4/4) : aucun nouveau héros ne peut vous rejoindre.','#8d8d99'); return; }
+  const owned=G.team.map(m=>m.cls).concat([G.startCls]);
+  const available=Object.keys(CLASSES).filter(c=>!owned.includes(c));
+  if(!available.length){ log('👥 Tous les héros du royaume sont déjà à vos côtés.','#8d8d99'); return; }
+  const cls=choice(available), c=CLASSES[cls];
+  const lvl=Math.max(1, G.player.level-3);
+  const nu=makePlayer(cls, lvl);
+  nu.weapon=genWeapon(G.floor, cls);
+  queueModal(`<h1>🤝 UN HÉROS SE JOINT À VOUS !</h1>
+    <p>La chute du Fragment libère une prison d'âmes. Un survivant en émerge :</p>
+    <p style="font-size:16px;color:#ffd54f">${c.emoji} ${c.name} — niveau ${lvl}</p>
+    <p>${c.desc}</p>
+    <p style="color:#8d8d99">Il rejoint votre équipe avec ${nu.skills.length} compétence${nu.skills.length>1?'s':''}
+    et l'arme « ${nu.weapon.name} ». Il gagnera ses propres XP uniquement lorsqu'il sera <b>le héros actif</b>
+    (onglet 👥 Équipe pour l'échanger à tout moment).</p>`,
+    [
+      {label:`✅ Recruter ${c.emoji} ${c.name}`, cb:()=>{
+        G.team.push(nu);
+        log(`🤝 ${c.emoji} ${c.name} (niveau ${lvl}) rejoint l'équipe ! (${G.team.length}/${TEAM_MAX})`,'#ffd54f');
+      }},
+      {label:'🛑 Refuser — continuer seul', cb:()=>{ log('Le survivant s\'éloigne dans les ténèbres…','#8d8d99'); }},
+    ], 'companion');
+}
+
+/* une évolution à dépenser : le joueur choisit le héros PUIS sa voie */
+function queueEvolution(){
+  if(G.evoTokens<=0) return;
+  const candidates=G.team.filter(m=>!m.evo);
+  if(!candidates.length){
+    G.evoTokens=0;
+    log('🌟 Tous les héros de l\'équipe ont déjà évolué.','#8d8d99');
+    return;
+  }
+  const buttons=candidates.map(m=>({
+    label:`${m.emoji} ${m.name} — ${CLASSES[m.cls].name} niveau ${m.level}<span class="sub">${m.hp}/${m.maxhp} PV • ${m.mp}/${m.maxmp} mana • ${m.skills.length} compétences</span>`,
+    cb:()=>chooseEvolutionFor(m),
+  }));
+  buttons.push({label:'⏳ Plus tard <span class="sub">l\'évolution restera disponible dans l\'onglet 👥 Équipe</span>',
+    cb:()=>{ log('🌟 Évolution différée — disponible via l\'onglet 👥 Équipe.','#8d8d99'); }});
+  queueModal(`<h1>🌟 ÉVOLUTION DISPONIBLE !</h1>
+    <p><b>2 Fragments du Chaos</b> ont été vaincus : un membre de votre équipe peut transcender sa classe.
+    Choisissez le héros qui évoluera :</p>`,
+    buttons, 'evo');
+}
+function chooseEvolutionFor(m){
+  const list=EVOLUTIONS[m.cls];
+  const buttons=list.map(e=>({
+    label:`${e.emoji} ${e.name}<span class="sub">${e.desc} • +${e.bhp} PV max, +${e.bmp} mana max, +${e.batk} att — nouvelles compétences : ${e.skills.map(s=>s.name).join(', ')}</span>`,
+    cb:()=>{ G.evoTokens--; applyEvolution(m,e); updateHUD(); },
+  }));
+  buttons.push({label:'↩ Choisir un autre héros', cb:()=>{ queueEvolution(); }});
+  showModal(`<h1>🌟 Évolution de ${m.emoji} ${m.name}</h1>
+    <p>Choisissez sa voie (définitive) :</p>`,
+    buttons);
+}
+
+/* onglet 👥 Équipe : héros actif, échanges, renvoi, évolutions en attente */
+function showTeamModal(){
+  if(G.state!=='play' || modalOpen || G.modalQueue.length) return;
+  let html=`<h1>👥 Équipe (${G.team.length}/${TEAM_MAX})</h1>
+    <p>Le <b>héros actif</b> se déplace, combat et gagne les XP. Échangez quand vous le souhaitez —
+    chaque héros conserve son niveau, ses XP, ses compétences et son arme.</p>`;
+  const buttons=[];
+  G.team.forEach((m,i)=>{
+    const actif=m===G.player;
+    html+=`<p style="${actif?'color:#ffd54f':'color:#cfc7b0'}">${actif?'▶ ':''}${m.emoji} <b>${m.name}</b>
+      ${m.evo? '<i style="color:#ce93d8">('+CLASSES[m.cls].name+' évolué)</i>':'('+CLASSES[m.cls].name+')'}
+      — niveau ${m.level} • ${m.hp}/${m.maxhp} PV • ${m.mp}/${m.maxmp} mana • XP ${m.xp}/${xpNext(m.level)}
+      ${m.weapon? ' • 🗡 '+m.weapon.name:''} • ${m.skills.length} comp.</p>`;
+    if(!actif){
+      buttons.push({label:`▶ Activer ${m.emoji} ${m.name} <span class="sub">prend la tête de l'équipe et gagne les XP</span>`,
+        cb:()=>{ setActive(i); }});
+    }
+    if(G.team.length>1){
+      buttons.push({label:`❌ Renvoyer ${m.emoji} ${m.name}${actif?' (héros actif)':''} <span class="sub">il quittera définitivement l'équipe</span>`,
+        cb:()=>{ dismissMember(i); }});
+    }
+  });
+  if(G.evoTokens>0 && G.team.some(m=>!m.evo)){
+    buttons.push({label:`🌟 Utiliser l'évolution en attente (${G.evoTokens}) <span class="sub">choisir un héros et sa voie</span>`,
+      cb:()=>{ queueEvolution(); }});
+  }
+  if(G.team.length<TEAM_MAX){
+    html+=`<p style="color:#8d8d99"><i>Une place est libre : un nouveau héros (classe aléatoire, jamais celle de votre personnage de départ) peut rejoindre l'équipe après la victoire sur un Fragment du Chaos.</i></p>`;
+  }
+  buttons.push({label:'✔ Fermer', cb:()=>{}});
+  showModal(html, buttons);
+}
+function setActive(i){
+  const old=G.player, nu=G.team[i];
+  if(!nu || nu===old) return;
+  nu.x=old.x; nu.y=old.y; nu.face=old.face.slice();
+  G.player=nu;
+  log(`🔀 ${nu.emoji} ${nu.name} prend la tête de l'équipe !`,'#ffd54f');
+  computeVisible();
+}
+function dismissMember(i){
+  const m=G.team[i];
+  if(!m || G.team.length<=1) return;
+  const wasActive=G.player===m;
+  G.team.splice(i,1);
+  if(wasActive){
+    const nu=G.team[0];
+    nu.x=m.x; nu.y=m.y; nu.face=m.face.slice();
+    G.player=nu;
+    computeVisible();
+  }
+  log(`👋 ${m.emoji} ${m.name} quitte l'équipe et s'en retourne au royaume.`, '#8d8d99');
+}
+
+/* =========================================================================
+   LABORATOIRE 🧪 : armes et artéfacts (équipement, retrait, FUSION) + potions
+   ========================================================================= */
+function showLaboModal(){
+  if(G.state!=='play' || modalOpen || G.modalQueue.length) return;
+  const p=G.player;
+  const buttons=[];
+  let html=`<h1>🧪 Laboratoire &amp; Sac</h1>`;
+  /* --- arme du héros actif --- */
+  html+=`<h3>🗡 Arme du héros actif — ${p.emoji} ${p.name}</h3>`;
+  if(p.weapon){
+    html+=`<p><b>${p.weapon.name}</b> — ${weaponStatLine(p.weapon)}</p>`;
+    buttons.push({label:`🎒 Ranger ${p.weapon.name} dans le sac <span class="sub">le héros combat à mains nues</span>`,
+      cb:()=>{ unequipWeapon(G.team.indexOf(p)); showLaboModal(); }});
+  } else html+=`<p style="color:#8d8d99"><i>Mains nues.</i></p>`;
+  /* --- armes du sac + fusions --- */
+  const weapons=G.bag.weapons||[];
+  if(weapons.length){
+    html+=`<h3>Armes dans le sac (${weapons.length})</h3>`;
+    weapons.forEach(w=>{
+      html+=`<p><b>${w.name}</b> <i>(${w.cls && CLASSES[w.cls]? CLASSES[w.cls].name : '?'})</i> — ${weaponStatLine(w)}</p>`;
+      buttons.push({label:`⚔ Équiper ${w.name}… <span class="sub">remplace l'arme actuelle du héros (retour au sac)</span>`, cb:()=>chooseWeaponHero(w)});
+    });
+    const wg={};
+    weapons.forEach(w=>{ const k=w.name+'|'+(w.lvl||1); wg[k]=(wg[k]||0)+1; });
+    for(const k in wg){
+      const parts=k.split('|'), name=parts[0], L=+parts[1];
+      if(wg[k]>=2 && L<MAXFUSE)
+        buttons.push({label:`⚗ Fusionner 2× ${name} (niv ${L}) <span class="sub">→ une arme niv ${L+1} : att et % sorts ×${(1+0.2*L).toFixed(1)}</span>`,
+          cb:()=>{ fuseWeapons(name, L); showLaboModal(); }});
+    }
+  }
+  /* --- artéfacts équipés sur le héros actif --- */
+  html+=`<h3>Artéfacts du héros actif — ${p.emoji} ${p.name} (${p.artifacts.length}/${ARTIFACT_SLOTS})</h3>`;
+  if(!p.artifacts.length) html+=`<p style="color:#8d8d99"><i>Aucun artéfact équipé. Les monstres en lâchent rarement (~6%), les Fragments toujours.</i></p>`;
+  p.artifacts.forEach(a=>{
+    const def=ARTIFACTS.find(x=>x.id===a.id), L=a.lvl||1;
+    html+=`<p>${def.emoji} <b>${def.name}</b> ${lvlTag(L)} — ${artifactEffect(def,L)}</p>`;
+    buttons.push({label:`Retirer ${def.emoji} ${def.name} ${lvlTag(L)} <span class="sub">retourne dans le sac</span>`,
+      cb:()=>{ unequipArtifact(G.team.indexOf(p), a); showLaboModal(); }});
+  });
+  /* --- artéfacts du sac + fusions --- */
+  if(G.bag.artifacts.length){
+    html+=`<h3>Artéfacts dans le sac (${G.bag.artifacts.length})</h3>`;
+    G.bag.artifacts.forEach(a=>{
+      const def=ARTIFACTS.find(x=>x.id===a.id), L=a.lvl||1;
+      html+=`<p>${def.emoji} <b>${def.name}</b> ${lvlTag(L)} — ${artifactEffect(def,L)}</p>`;
+      buttons.push({label:`Équiper ${def.emoji} ${def.name} ${lvlTag(L)}… <span class="sub">choisir le héros (${ARTIFACT_SLOTS} emplacements max)</span>`, cb:()=>chooseArtifactHero(a)});
+    });
+    const ag={};
+    G.bag.artifacts.forEach(a=>{ const k=a.id+'|'+(a.lvl||1); ag[k]=(ag[k]||0)+1; });
+    for(const k in ag){
+      const parts=k.split('|'), id=parts[0], L=+parts[1];
+      const def=ARTIFACTS.find(x=>x.id===id);
+      if(ag[k]>=2 && L<MAXFUSE)
+        buttons.push({label:`⚗ Fusionner 2× ${def.emoji} ${def.name} (niv ${L}) <span class="sub">→ niv ${L+1} : ${artifactEffect(def,L+1)}</span>`,
+          cb:()=>{ fuseArtifacts(id, L); showLaboModal(); }});
+    }
+  }
+  /* --- recettes de potions --- */
+  html+=`<h3>🧪 Potions — recettes</h3>
+    <p style="color:#b0a890">Ingrédients : ${Object.keys(INGREDIENTS).map(k=>`${INGREDIENTS[k].emoji} ${G.bag.ing[k]||0}`).join(' • ')}</p>`;
+  RECIPES.forEach(r=>{
+    const need=Object.keys(r.ing).map(k=>`${r.ing[k]}× ${INGREDIENTS[k].emoji} ${INGREDIENTS[k].name}`).join(', ');
+    const can=Object.keys(r.ing).every(k=>(G.bag.ing[k]||0)>=r.ing[k]);
+    const owned=G.potions[r.id]||0;
+    html+=`<p>${r.emoji} <b>${r.name}</b>${owned? ` — <span style="color:#9ccc65">en poche : ${owned}</span>`:''} — ${r.desc}<br>
+      <span style="color:#8d8d99">Ingrédients nécessaires : ${need}${can?'':' — ⚠ insuffisants'}</span></p>`;
+    buttons.push({label:`⚗️ Fabriquer ${r.emoji} ${r.name}`, cb:()=>{ craftPotion(r.id); showLaboModal(); }});
+    if(owned>0) buttons.push({label:`Boire ${r.emoji} ${r.name} (${owned} en poche)`, cb:()=>{ usePotion(r.id); }});
+  });
+  buttons.push({label:'✖', cls:'xclose', cb:()=>{}});
+  showModal(html, buttons);
+}
+/* ---------- armes : équipement / retrait / fusion ---------- */
+function chooseWeaponHero(w){
+  const cands=G.team.map((m,i)=>({m,i})).filter(x=>!w.cls || x.m.cls===w.cls);
+  if(!cands.length){ log(`⚠ Aucun héros de classe ${w.cls && CLASSES[w.cls]? CLASSES[w.cls].name:'?'} dans l'équipe pour manier ${w.name}.`,'#ef5350'); return; }
+  showModal(`<h1>Équiper ${w.name}</h1>
+    <p>${weaponStatLine(w)} — sur quel héros ?</p>`,
+    cands.map(x=>({label:`${x.m.emoji} ${x.m.name}<span class="sub">${CLASSES[x.m.cls].name}${x.m.evo?' évolué':''} • ${x.m.hp}/${x.m.maxhp} PV • niveau ${x.m.level}</span>`,
+      cb:()=>{ equipWeapon(x.i, w); }}))
+    .concat([{label:'↩ Annuler', cb:()=>{}}]));
+}
+function equipWeapon(i, w){
+  const m=G.team[i]; if(!m || !w) return;
+  const idx=(G.bag.weapons||[]).indexOf(w); if(idx<0) return;   // uniquement depuis le sac
+  if(w.cls && w.cls!==m.cls){ log(`⚠ ${m.name} (${CLASSES[m.cls].name}) ne peut pas manier ${w.name} (${CLASSES[w.cls].name}).`,'#ef5350'); return; }
+  G.bag.weapons.splice(idx,1);
+  if(m.weapon) G.bag.weapons.push(m.weapon);
+  m.weapon=w;
+  log(`🗡 ${m.name} équipe ${w.name} — ${weaponStatLine(w)}.`,'#ffd54f');
+  updateHUD();
+}
+function unequipWeapon(i){
+  const m=G.team[i]; if(!m || !m.weapon) return;
+  G.bag.weapons=G.bag.weapons||[];
+  G.bag.weapons.push(m.weapon);
+  log(`🗡 ${m.name} range ${m.weapon.name} dans le sac (mains nues).`,'#8d8d99');
+  m.weapon=null;
+  updateHUD();
+}
+function fuseWeapons(name, lvl){
+  if(lvl>=MAXFUSE) return;
+  const idxs=(G.bag.weapons||[]).map((w,i)=>w.name===name && (w.lvl||1)===lvl? i:-1).filter(i=>i>=0);
+  if(idxs.length<2) return;
+  const w1=G.bag.weapons[idxs[0]];
+  G.bag.weapons.splice(idxs[1],1); G.bag.weapons.splice(idxs[0],1);
+  const nw=Object.assign({}, w1, {lvl:lvl+1});
+  G.bag.weapons.push(nw);
+  log(`⚗ FUSION : deux ${w1.name} (niv ${lvl}) → une niv ${lvl+1} — ${weaponStatLine(nw)} !`,'#ffd54f');
+}
+/* ---------- artéfacts : équipement / retrait / fusion ---------- */
+function chooseArtifactHero(art){
+  const a=ARTIFACTS.find(x=>x.id===art.id), L=art.lvl||1;
+  showModal(`<h1>Équiper ${a.emoji} ${a.name} ${lvlTag(L)}</h1>
+    <p>${artifactEffect(a,L)} — sur quel héros ?</p>`,
+    G.team.map((m,i)=>({label:`${m.emoji} ${m.name} (${m.artifacts.length}/${ARTIFACT_SLOTS})<span class="sub">${CLASSES[m.cls].name}${m.evo?' évolué':''} • ${m.hp}/${m.maxhp} PV • niveau ${m.level}</span>`,
+      cb:()=>{ equipArtifact(i, art); }}))
+    .concat([{label:'↩ Annuler', cb:()=>{}}]));
+}
+function equipArtifact(i, art){
+  const m=G.team[i]; if(!m || !art) return;
+  if(m.artifacts.length>=ARTIFACT_SLOTS){ log(`⚠ ${m.name} n'a plus d'emplacement d'artéfact libre (${ARTIFACT_SLOTS} max).`,'#ef5350'); return; }
+  const idx=G.bag.artifacts.indexOf(art);
+  if(idx<0) return;
+  G.bag.artifacts.splice(idx,1);
+  m.artifacts.push({id:art.id, lvl:art.lvl||1});
+  const a=ARTIFACTS.find(x=>x.id===art.id), L=art.lvl||1;
+  if(art.id==='coeur'){ m.maxhp+=40*L; m.hp+=40*L; }
+  if(art.id==='larme'){ m.maxmp+=25*L; m.mp+=25*L; }
+  log(`🔷 ${m.name} équipe ${a.emoji} ${a.name} ${lvlTag(L)} ! (${artifactEffect(a,L)})`,'#ffd54f');
+  updateHUD();
+}
+function unequipArtifact(i, art){
+  const m=G.team[i]; if(!m || !art) return;
+  const idx=m.artifacts.indexOf(art);
+  if(idx<0) return;
+  m.artifacts.splice(idx,1);
+  G.bag.artifacts.push({id:art.id, lvl:art.lvl||1});
+  const L=art.lvl||1;
+  if(art.id==='coeur'){ m.maxhp=Math.max(1,m.maxhp-40*L); m.hp=Math.min(m.hp,m.maxhp); }
+  if(art.id==='larme'){ m.maxmp=Math.max(1,m.maxmp-25*L); m.mp=Math.min(m.mp,m.maxmp); }
+  const a=ARTIFACTS.find(x=>x.id===art.id);
+  log(`🔷 ${m.name} retire ${a.emoji} ${a.name} ${lvlTag(L)} (retour au sac).`,'#8d8d99');
+  updateHUD();
+}
+function fuseArtifacts(id, lvl){
+  if(lvl>=MAXFUSE) return;
+  const idxs=G.bag.artifacts.map((a,i)=>a.id===id && (a.lvl||1)===lvl? i:-1).filter(i=>i>=0);
+  if(idxs.length<2) return;
+  G.bag.artifacts.splice(idxs[1],1); G.bag.artifacts.splice(idxs[0],1);
+  G.bag.artifacts.push({id, lvl:lvl+1});
+  const a=ARTIFACTS.find(x=>x.id===id);
+  log(`⚗ FUSION : deux ${a.emoji} ${a.name} (niv ${lvl}) → un niv ${lvl+1} — ${artifactEffect(a,lvl+1)} !`,'#ffd54f');
+}
+function craftPotion(id){
+  const r=RECIPES.find(x=>x.id===id); if(!r) return;
+  const can=Object.keys(r.ing).every(k=>(G.bag.ing[k]||0)>=r.ing[k]);
+  if(!can){ log(`⚠ Ingrédients insuffisants pour la ${r.name}.`,'#ef5350'); return; }
+  for(const k in r.ing) G.bag.ing[k]-=r.ing[k];
+  G.potions[id]=(G.potions[id]||0)+1;
+  log(`🧪 ${r.name} fabriquée ! (${r.desc})`,'#4fc3f7');
+}
+function usePotion(id){
+  const r=RECIPES.find(x=>x.id===id); if(!r || (G.potions[id]||0)<=0) return;
+  const p=G.player;
+  G.potions[id]--;
+  switch(id){
+    case 'soin':    healPlayer(Math.round(p.maxhp*0.35)); break;
+    case 'mana':    { const g=Math.min(p.maxmp-p.mp, Math.round(p.maxmp*0.5)); p.mp+=g; log('💙 Potion de Mana : +'+g+' mana.','#4fc3f7'); break; }
+    case 'purifie': p.statuses.poison=0; p.statuses.burn=0; p.statuses.curse=0; healPlayer(Math.round(p.maxhp*0.10)); log('✨ Élixir Purifiant : poison, brûlure et malédiction levés.','#ffd54f'); break;
+    case 'force':   p.statuses.rage=3; log('💢 Philtre de Furie : +30% dégâts (3t).','#ff8a65'); break;
+    case 'bouclier':p.statuses.def=3; log('🛡 Breuvage du Bastion : -50% dégâts subis (3t).','#90caf9'); break;
+  }
+  updateHUD();
+}
+
+/* =========================================================================
+   COMBAT
+   ========================================================================= */
+function floatText(x,y,text,color){
+  G.floats.push({x,y,text,color,life:1});
+}
+/* ---------- Butin ---------- */
+function dropIngredient(m){
+  const total=Object.values(ING_WEIGHTS).reduce((a,b)=>a+b,0);
+  let r=Math.random()*total, id='herbe';
+  for(const k in ING_WEIGHTS){ r-=ING_WEIGHTS[k]; if(r<=0){ id=k; break; } }
+  G.bag.ing[id]=(G.bag.ing[id]||0)+1;
+  log(`🎁 Butin : ${INGREDIENTS[id].emoji} ${INGREDIENTS[id].name} (x${G.bag.ing[id]} au total).`, '#9ccc65');
+  floatText(m.x,m.y,'🎁','#9ccc65');
+}
+function dropArtifact(m){
+  const a=choice(ARTIFACTS);
+  G.bag.artifacts.push({id:a.id, lvl:1});
+  log(`🎁 BUTIN RARE : ${a.emoji} ${a.name} — ${a.desc}. Cumulez deux exemplaires identiques pour les FUSIONNER dans le 🧪 Labo !`,'#ffd54f');
+  floatText(m.x,m.y,'⭐','#ffd54f');
+}
+function damageMonster(m, amount, type, ignoreType){
+  if(m.statuses.shield>0){
+    const absorbed=Math.min(m.statuses.shield,amount);
+    m.statuses.shield-=absorbed; amount-=absorbed;
+    if(absorbed>0) floatText(m.x,m.y,'🛡 -'+absorbed,'#90caf9');
+  }
+  if(amount<=0) return 0;
+  let mult = ignoreType?1:typeMult(type, m.def.nat);
+  const final=Math.max(1, Math.round(amount*mult));
+  m.hp-=final;
+  m.active=true;
+  floatText(m.x,m.y,'-'+final, mult>1?'#ffd54f':(mult<1?'#78909c':'#ff8a80'));
+  /* vol de vie : passif épeiste (15%), artefact Coupe-Sang (12%), arme Vampirique (10%) */
+  if(G.player && G.player.hp>0){
+    let steal=0;
+    if(G.player.cls==='epeiste') steal+=0.15;
+    if(hasArtifact(G.player,'coupe')) steal+=0.12*artifactLvl(G.player,'coupe');
+    if(G.player.weapon && G.player.weapon.spec==='vampirique') steal+=0.10;
+    if(steal>0) healSilent(Math.round(final*steal));
+  }
+  const ti=TYPE_INFO[type];
+  if(mult>1) log(`${ti.name} : c'est super efficace sur ${m.name} ! (${final} dgts)`, '#ffd54f');
+  else if(mult<1) log(`${ti.name} : peu efficace sur ${m.name}… (${final} dgts)`, '#90a4ae');
+  else log(`Vous touchez ${m.name} (${final} dgts).`);
+  if(m.hp<=0){
+    if(m.type==='squelette' && !m.revived){
+      m.revived=true; m.hp=Math.round(m.maxhp*0.4);
+      log(`💀 ${m.name} se RELÈVE ! (réanimation)`, '#ba68c8');
+      floatText(m.x,m.y,'RÉANIMATION!','#ba68c8');
+    } else killMonster(m);
+  }
+  return final;
+}
+function killMonster(m){
+  const i=G.monsters.indexOf(m);
+  if(i>=0) G.monsters.splice(i,1);
+  /* XP plus rare (équilibre : montée de niveau ralentie) */
+  const xp=Math.max(5, Math.round(m.def.xp*(1+m.mL*0.09)*(m.isBoss?3:1)));
+  log(`☠ ${m.name} (niv ${m.mL}) vaincu ! +${xp} XP`, '#9ccc65');
+  floatText(m.x,m.y,'☠','#9ccc65');
+  /* butin : ingrédients (~35%) et artefacts (~6%) ; Fragments = garantie */
+  if(m.type!=='chaosgod'){
+    if(m.isBoss || Math.random()<0.35) dropIngredient(m);
+    if(m.isBoss || Math.random()<0.06) dropArtifact(m);
+  }
+  if(m.isBoss){
+    if(m.type==='fragment'){
+      G.fragments++;
+      log('🔮 Le Fragment du Chaos est vaincu !','#ce93d8');
+      offerCompanion();
+      if(G.fragments%2===0){
+        G.evoTokens++;
+        log('🌟 Deux Fragments vaincus : une ÉVOLUTION est disponible !','#ffd54f');
+        queueEvolution();
+      }
+    }
+    if(m.type==='chaosgod'){ winGame(); }
+  }
+  gainXp(xp);
+  /* étage entièrement nettoyé → le portail s'ouvre */
+  if(G.monsters.length===0 && G.floor<250 && G.state!=='win' && G.state!=='dead'){
+    G.exitLocked=false;
+    log('🔓 ÉTAGE NETTOYÉ ! Le portail est ouvert — rejoignez-le pour descendre.','#ce93d8');
+    const p=G.player;
+    G.arrow={dx:G.exit.x-p.x, dy:G.exit.y-p.y, dist:cheb(G.exit,p), life:1.4, color:'#ce93d8'};
+  }
+}
+function healPlayer(n){
+  const p=G.player;
+  const h=Math.min(n, p.maxhp-p.hp);
+  p.hp+=h;
+  if(h>0){ floatText(p.x,p.y,'+'+h,'#9ccc65'); log(`💚 Vous récupérez ${h} PV.`); }
+}
+/* soin silencieux (passif de l'épeiste) */
+function healSilent(n){
+  const p=G.player;
+  if(!p || p.hp<=0) return;
+  const h=Math.min(n, p.maxhp-p.hp);
+  if(h>0){ p.hp+=h; floatText(p.x,p.y,'+'+h,'#9ccc65'); }
+}
+
+/* ---------- Attaque du joueur au corps à corps (bump) ---------- */
+function playerMelee(m){
+  const dmg=playerAtk();
+  damageMonster(m,dmg,'normal');
+  /* arme Brûlante : enflamme la cible au contact */
+  if(G.player.weapon && G.player.weapon.spec==='brulante' && G.monsters.includes(m)){
+    m.statuses.burn=Math.max(m.statuses.burn,2);
+    floatText(m.x,m.y,'🔥','#ff7043');
+  }
+}
+
+/* ---------- Lancement de compétence ---------- */
+function visibleEnemiesInRange(range){
+  const p=G.player;
+  return G.monsters
+    .filter(m=>cheb(m,p)<=range && G.vis[m.y][m.x] && los(p.x,p.y,m.x,m.y))
+    .sort((a,b)=>cheb(a,p)-cheb(b,p));
+}
+function castSkill(i){
+  if(G.state!=='play') return;
+  const p=G.player, sk=p.skills[i];
+  if(!sk) return;
+  if(p.statuses.stun>0){ p.statuses.stun--; log('😵 Étourdi ! Votre tour est perdu.'); endTurn(); return; }
+  if(p.statuses.slow>0 && G.turn%2===1){ log('🐌 Engourdi : vous n\'agissez qu\'un tour sur deux…'); endTurn(); return; }
+  if(sk.cool>0){
+    log(`⏳ ${sk.def.name} se recharge (${sk.cool} tour${sk.cool>1?'s':''})…`, '#ef5350');
+    return;
+  }
+  if(p.mp<sk.def.mana){
+    log(`⛔ Mana insuffisant pour ${sk.def.name} (${sk.def.mana} requis).`, '#ef5350');
+    return;
+  }
+  const d=sk.def, dmg=skillDmg(sk), targets=visibleEnemiesInRange(Math.max(1,d.range||1));
+  const needTarget=['damage','slow','root','drain','holy','burn','execute','multi2','multi3','dodge','splash2','pierce','stun'].includes(d.effect);
+
+  if(needTarget && targets.length===0){
+    log(`🎯 Aucun ennemi à portée pour ${d.name}.`, '#ef5350');
+    return;
+  }
+  p.mp-=d.mana;
+  sk.cool=d.cd||0;
+  log(`✦ ${d.name} ! (${d.mana} mana)`, TYPE_INFO[d.type].color);
+
+  switch(d.effect){
+    case 'damage': damageMonster(targets[0],dmg,d.type); break;
+    case 'slow':   damageMonster(targets[0],dmg,d.type); targets[0].statuses.slow=2; floatText(targets[0].x,targets[0].y,'GELÉ','#4fc3f7'); break;
+    case 'root':   damageMonster(targets[0],dmg,d.type); targets[0].statuses.root=2; floatText(targets[0].x,targets[0].y,'IMMOBILISÉ','#bcaaa4'); break;
+    case 'burn':   damageMonster(targets[0],dmg,d.type); targets[0].statuses.burn=3; break;
+    case 'drain':  { const t=targets[0]; const done=damageMonster(t,dmg,d.type); healPlayer(Math.round(done/2)); break; }
+    case 'holy':   { const t=targets[0]; const mult=(t.def.nat==='noire')?2:1; damageMonster(t,dmg*mult,d.type); break; }
+    case 'execute':{ const t=targets[0]; const done=damageMonster(t, t.hp<t.maxhp*0.3? dmg*2:dmg, d.type); healPlayer(Math.round(done*0.25)); break; }
+    case 'multi2': damageMonster(targets[0],dmg,d.type); if(G.monsters.includes(targets[0])) damageMonster(targets[0],dmg,d.type); break;
+    case 'multi3': for(let k=0;k<3;k++){ const t=visibleEnemiesInRange(1)[0]; if(!t) break; damageMonster(t,dmg,d.type); } break;
+    case 'dodge':  damageMonster(targets[0],dmg,d.type); p.statuses.dodge=1; log('💨 Vous esquivez le prochain coup.'); break;
+    case 'splash2':{ const ts=targets.slice(0,2); ts.forEach(t=>damageMonster(t,dmg,d.type)); break; }
+    case 'aoe':    visibleEnemiesInRange(d.range||3).forEach(t=>damageMonster(t,dmg,d.type)); break;
+    case 'pierce': damageMonster(targets[0],dmg,d.type,true); break;
+    case 'stun':   damageMonster(targets[0],dmg,d.type); targets[0].statuses.stun=1; floatText(targets[0].x,targets[0].y,'ÉTOURDI','#ffd54f'); break;
+    case 'heal':   healPlayer(Math.round(p.maxhp*((d.dmg||22)/100))); break;
+    case 'shield': p.statuses.def=3; log('🛡 Mur de Pierre : -50% dégâts subis (3t).','#90caf9'); break;
+    case 'rage':   p.statuses.rage=3; log('💢 Cri de Guerre : +30% dégâts (3t).','#ff8a65'); break;
+    case 'cleanse':p.statuses.burn=0; p.statuses.curse=0; p.statuses.poison=0; healPlayer(Math.round(p.maxhp*0.12)); log('✨ Purifié ! Poison, brûlure et malédiction levés.','#ffd54f'); break;
+    case 'mana':   { const g=Math.min(p.maxmp-p.mp, d.dmg||20); p.mp+=g; log('💙 Vague de Mana : +'+g+' mana.','#4fc3f7'); break; }
+  }
+  endTurn();
+}
+
+/* =========================================================================
+   TOUR DES MONSTRES (IA)
+   ========================================================================= */
+function monsterAt(x,y){ return G.monsters.find(m=>m.x===x&&m.y===y); }
+function isWalkable(x,y){
+  return x>=0&&y>=0&&x<SIZE&&y<SIZE&&G.map[y][x]===0&&!monsterAt(x,y)&&!(G.player.x===x&&G.player.y===y);
+}
+function hurtPlayer(amount, type, srcName){
+  const p=G.player;
+  if(p.statuses.dodge>0){
+    p.statuses.dodge=0;
+    floatText(p.x,p.y,'ESQUIVE!','#a5d6a7');
+    log(`💨 Vous esquivez l'attaque de ${srcName} !`,'#a5d6a7');
+    return;
+  }
+  let dmg=amount;
+  if(p.statuses.def>0) dmg=Math.round(dmg*0.5);
+  if(hasArtifact(p,'pierre')) dmg=Math.round(dmg*(1-Math.min(0.7, 0.15*artifactLvl(p,'pierre')))); // Pierre d'Endurance (cap -70%)
+  if(p.weapon && p.weapon.spec==='protectrice') dmg=Math.round(dmg*0.9); // arme Protectrice
+  dmg=Math.max(1,Math.round(dmg));
+  p.hp-=dmg;
+  floatText(p.x,p.y,'-'+dmg,'#ff5252');
+  const ti=TYPE_INFO[type]||TYPE_INFO.normal;
+  log(`${srcName} vous touche : ${dmg} dgts (${ti.name}).`, '#ef5350');
+  if(p.hp<=0) gameOver();
+}
+function monsterRangedAttack(m, mult=1){
+  const t=m.def.rtype||'normal';
+  hurtPlayer(Math.round(m.atk*0.9*mult), t, m.name);
+  floatText(m.x,m.y,'⚡', TYPE_INFO[t].color);
+}
+function monsterMeleeAttack(m, mult=1){
+  hurtPlayer(Math.round(m.atk*mult), m.type==='dragon'?'feu':(m.def.nat==='noire'&&m.type!=='chevalier'?'noire':'normal'), m.name);
+}
+const AGGRO_R=16; // rayon d'aggro (ligne de vue requise)
+function stepToward(m, tx, ty){
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
+    .sort((a,b)=>cheb({x:m.x+a[0],y:m.y+a[1]},{x:tx,y:ty})-cheb({x:m.x+b[0],y:m.y+b[1]},{x:tx,y:ty}));
+  for(const [dx,dy] of dirs){
+    if(m.statuses.root>0) return false;
+    /* anti coupe de coin : un pas diagonal exige les deux cases orthogonales
+       adjacentes libres — les monstres ne traversent plus les murs */
+    if(dx!==0 && dy!==0 && (G.map[m.y][m.x+dx]===1 || G.map[m.y+dy][m.x]===1)) continue;
+    if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
+  }
+  return false;
+}
+function monsterAct(m){
+  const p=G.player, d=cheb(m,p);
+  m.cd++;
+
+  /* --- états --- */
+  if(m.statuses.stun>0){ m.statuses.stun--; floatText(m.x,m.y,'ÉTOURDI','#ffd54f'); return; }
+  if(m.statuses.slow>0 && G.turn%2===1) return;
+
+  if(d<=AGGRO_R && los(m.x,m.y,p.x,p.y)) m.active=true;
+  if(!m.active){ if(rnd(10)===0) stepToward(m, ri(1,48), ri(1,48)); return; }
+
+  const canShoot = m.def.ranged && d<=m.range && los(m.x,m.y,p.x,p.y);
+
+  /* --- capacité spéciale par type --- */
+  switch(m.type){
+    case 'goblin':
+      if(d<=1){ monsterMeleeAttack(m); if(rnd(100)<30 && p.hp>0){ log('👺 Coup double !','#ff8a65'); monsterMeleeAttack(m); } return; }
+      break;
+    case 'orc':
+      if(d<=1){
+        if(m.cd%3===0){
+          log('👹 CHARGE FURIEUSE !','#ff8a65');
+          monsterMeleeAttack(m,2);
+          if(p.hp>0 && rnd(100)<25){ p.statuses.stun=1; floatText(p.x,p.y,'ÉTOURDI','#ffd54f'); log('😵 La charge vous étourdit : vous perdrez votre prochain tour !','#ffd54f'); }
+        }
+        else monsterMeleeAttack(m);
+        return;
+      }
+      break;
+    case 'squelette':
+      if(canShoot && d>1){ monsterRangedAttack(m); return; }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'dragon':
+      if(canShoot && d>1){
+        log('🐉 Souffle brûlant !','#ff7043');
+        monsterRangedAttack(m);
+        if(p.hp>0){ p.statuses.burn=2; floatText(p.x,p.y,'BRÛLURE','#ff7043'); }
+        return;
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'liche':
+      if(canShoot){
+        if(m.cd%6===0 && G.monsters.filter(x=>x.summoned).length<2){
+          const spots=[[1,0],[-1,0],[0,1],[0,-1]].map(v=>[m.x+v[0],m.y+v[1]]).filter(v=>isWalkable(v[0],v[1]));
+          if(spots.length){
+            const s=spots[0], sm=makeMonster('squelette',s[0],s[1],Math.max(1,m.mL-1),false);
+            sm.summoned=true; sm.active=true; G.monsters.push(sm);
+            log('☠ La Liche invoque un Squelette !','#ba68c8');
+            floatText(s[0],s[1],'INVOCATION','#ba68c8');
+            return;
+          }
+        }
+        const before=p.hp;
+        monsterRangedAttack(m);
+        const drained=Math.max(0,before-p.hp);
+        if(drained>0){ m.hp=Math.min(m.maxhp,m.hp+Math.round(drained/3)); floatText(m.x,m.y,'DRAIN +'+Math.round(drained/3),'#9ccc65'); }
+        if(p.hp>0 && rnd(100)<30){ p.statuses.poison=3; floatText(p.x,p.y,'☠ POISON','#9ccc65'); log('☠ Le sort de la Liche vous empoisonne (3 tours) !','#9ccc65'); }
+        return;
+      }
+      break;
+    case 'chevalier':
+      if(m.cd%4===0 && m.statuses.shield<=0){
+        m.statuses.shield=Math.round(m.maxhp*0.2);
+        log('🦴 Garde d\'os : bouclier activé !','#90caf9');
+        floatText(m.x,m.y,'🛡','#90caf9');
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'demon':
+      if(m.cd%5===0 && d<=m.range+2 && los(m.x,m.y,p.x,p.y)){
+        p.statuses.curse=3;
+        log('😈 Malédiction ! Vos dégâts -25% (3t).','#ba68c8');
+        floatText(p.x,p.y,'MALÉDICTION','#ba68c8');
+        return;
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      if(canShoot && d>1){ monsterRangedAttack(m); return; }
+      break;
+    case 'granddemon':
+      if(d<=1){ // aura infernale + attaque
+        log('👿 Aura infernale !','#ff7043');
+        hurtPlayer(Math.round(m.atk*0.4),'feu','l\'aura de '+m.name);
+        if(p.hp>0) monsterMeleeAttack(m);
+        return;
+      }
+      if(canShoot){ monsterRangedAttack(m); return; }
+      break;
+    case 'roidemon':
+      if(m.cd%6===0){
+        m.hp=Math.min(m.maxhp, m.hp+Math.round(m.maxhp*0.05));
+        log('👑 Sombre Soin : le Roi Démon récupère des PV.','#9ccc65');
+        floatText(m.x,m.y,'SOIN','#9ccc65');
+        return;
+      }
+      if(canShoot && (d>1 || rnd(100)<70)){
+        log('👑 Nova du chaos !','#ba68c8');
+        monsterRangedAttack(m);
+        if(p.hp>0 && rnd(100)<25){ p.statuses.slow=2; floatText(p.x,p.y,'ENGOURDI','#4fc3f7'); log('🐌 La nova du chaos vous engourdit : vous n\'agissez qu\'un tour sur deux (2t) !','#4fc3f7'); }
+        return;
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'fragment':
+      if(m.cd%6===0){
+        m.hp=Math.min(m.maxhp, m.hp+Math.round(m.maxhp*0.02));
+        floatText(m.x,m.y,'RÉGÉN','#ba68c8');
+        log('🔮 Le Fragment se régénère…','#ba68c8');
+        return;
+      }
+      if(canShoot && d>1){ log('🔮 Éclat du chaos !','#ba68c8'); monsterRangedAttack(m,1.1); return; }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'chaosgod':
+      chaosGodAct(m); return;
+  }
+  /* --- comportement par défaut : approcher --- */
+  if(d>1 || !m.def.melee){ if(!(m.def.ranged&&d<=m.range&&los(m.x,m.y,p.x,p.y))) stepToward(m,p.x,p.y); }
+  else if(d<=1 && m.def.melee) monsterMeleeAttack(m);
+}
+function chaosGodAct(m){
+  const p=G.player, d=cheb(m,p);
+  const summonCount=G.monsters.filter(x=>x.summoned).length;
+  if(m.cd%7===0 && summonCount<2){
+    const spots=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]].map(v=>[m.x+v[0],m.y+v[1]]).filter(v=>isWalkable(v[0],v[1]));
+    if(spots.length){
+      const s=choice(spots), sm=makeMonster('demon',s[0],s[1],Math.max(1,Math.round(m.mL*0.5)),false);
+      sm.summoned=true; sm.active=true; G.monsters.push(sm);
+      log('🌌 Le Dieu du Chaos invoque un Démon !','#ba68c8');
+      return;
+    }
+  }
+  if(m.cd%8===0){
+    m.hp=Math.min(m.maxhp, m.hp+Math.round(m.maxhp*0.02));
+    floatText(m.x,m.y,'RÉGÉN','#9ccc65');
+    return;
+  }
+  const types=['noire','feu','esprit','terre'];
+  if(d<=m.range && los(m.x,m.y,p.x,p.y) && d>1){
+    const t=choice(types);
+    hurtPlayer(Math.round(m.atk*1.1), t, m.name+' ('+TYPE_INFO[t].name+')');
+    floatText(m.x,m.y,'⚡',TYPE_INFO[t].color);
+    return;
+  }
+  if(d<=1){ hurtPlayer(m.atk,'noire',m.name); return; }
+  stepToward(m,p.x,p.y);
+}
+
+/* =========================================================================
+   TOUR DE JEU
+   ========================================================================= */
+function tickMonsterStatuses(m){
+  if(m.statuses.burn>0){
+    const dmg=Math.max(1,Math.round(m.maxhp*0.05));
+    m.hp-=dmg;
+    floatText(m.x,m.y,'-'+dmg,'#ff7043');
+    m.statuses.burn--;
+    if(m.hp<=0) killMonster(m);
+  }
+  if(m.statuses.slow>0) m.statuses.slow--;
+  if(m.statuses.root>0) m.statuses.root--;
+  if(m.statuses.shield<0) m.statuses.shield=0;
+}
+function endTurn(){
+  if(G.state!=='play') return;
+  G.turn++;
+  const p=G.player;
+  /* monstres */
+  for(const m of [...G.monsters]){
+    if(!G.monsters.includes(m)) continue;
+    if(p.hp<=0) break;
+    monsterAct(m);
+  }
+  /* états des monstres */
+  for(const m of [...G.monsters]){ if(G.monsters.includes(m)) tickMonsterStatuses(m); }
+  /* états du joueur */
+  if(p.statuses.burn>0){
+    const dmg=Math.max(1,Math.round(p.maxhp*0.04));
+    p.hp-=dmg; p.statuses.burn--;
+    floatText(p.x,p.y,'-'+dmg,'#ff7043');
+    log(`🔥 Brûlure : ${dmg} dgts.`,'#ff7043');
+    if(p.hp<=0){ gameOver(); return; }
+  }
+  if(p.statuses.poison>0){
+    const dmg=Math.max(1,Math.round(p.maxhp*0.03));
+    p.hp-=dmg; p.statuses.poison--;
+    floatText(p.x,p.y,'-'+dmg,'#9ccc65');
+    log(`☠ Poison : ${dmg} dgts.`,'#9ccc65');
+    if(p.hp<=0){ gameOver(); return; }
+  }
+  if(p.statuses.curse>0) p.statuses.curse--;
+  if(p.statuses.def>0)  p.statuses.def--;
+  if(p.statuses.rage>0) p.statuses.rage--;
+  if(p.statuses.slow>0) p.statuses.slow--;
+  /* régén douce : +1 mana tous les 2 tours, +1 PV tous les 3 tours
+     passif archer : +1 mana supplémentaire à chaque tour
+     artefacts : Plume de Célérité (+1 mana/tour), Étoile du Matin (PV doublés) */
+  if(G.turn%2===0 && p.mp<p.maxmp) p.mp=Math.min(p.maxmp,p.mp+1);
+  if(G.turn%3===0 && p.hp<p.maxhp && p.hp>0) p.hp=Math.min(p.maxhp,p.hp+1+(hasArtifact(p,'etoile')? artifactLvl(p,'etoile') : 0));
+  if(p.cls==='archer' && p.mp<p.maxmp) p.mp=Math.min(p.maxmp,p.mp+1);
+  if(hasArtifact(p,'plume') && p.mp<p.maxmp) p.mp=Math.min(p.maxmp,p.mp+artifactLvl(p,'plume'));
+  /* recharges des compétences */
+  for(const sk of p.skills) if(sk.cool>0) sk.cool--;
+  /* anti-blocage : si le boss d'un étage est trop fort, des monstres errants
+     réapparaissent lentement tant qu'il vit (source d'XP pour se renforcer) */
+  if(G.floor>0 && G.floor<250 && G.turn%15===0 && G.monsters.length<4
+     && G.monsters.some(mo=>mo.isBoss)){
+    const pool=floorPool(G.floor);
+    if(pool.length){
+      const spots=[];
+      for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+        if(G.map[yy][xx]===0 && cheb({x:xx,y:yy},p)>=15 && !monsterAt(xx,yy)
+           && !(xx===G.exit.x&&yy===G.exit.y) && !(xx===p.x&&yy===p.y)) spots.push({x:xx,y:yy});
+      }
+      if(spots.length){
+        const s=choice(spots), type=choice(pool);
+        const mL=clamp(Math.round(p.level*0.55+G.floor*0.45)+ri(-1,1),1,999);
+        const sm=makeMonster(type,s.x,s.y,mL,false);
+        G.monsters.push(sm);
+        log('👥 Un nouveau '+MONSTERS[type].name+' errant arrive…','#8d8d99');
+      }
+    }
+  }
+  computeVisible();
+  /* flèche-boussole : tous les 3 tours, indique le monstre le plus proche
+     (ou la sortie une fois l'étage nettoyé) */
+  if(G.turn%3===0){
+    if(G.monsters.length){
+      const n=G.monsters.slice().sort((a,b)=>cheb(a,p)-cheb(b,p))[0];
+      G.arrow={dx:n.x-p.x, dy:n.y-p.y, dist:cheb(n,p), life:1.4, color:'#ff8a80'};
+    } else if(!G.exitLocked && G.floor<250){
+      G.arrow={dx:G.exit.x-p.x, dy:G.exit.y-p.y, dist:cheb(G.exit,p), life:1.4, color:'#ce93d8'};
+    } else G.arrow=null;
+  }
+  updateHUD();
+  queueLevelUp();
+}
+
+/* ---------- Déplacement / attaque au bump / portail ---------- */
+function tryMove(dx,dy){
+  if(G.state!=='play') return;
+  const p=G.player;
+  if(p.statuses.stun>0){ p.statuses.stun--; log('😵 Étourdi ! Votre tour est perdu.'); endTurn(); return; }
+  if(p.statuses.slow>0 && G.turn%2===1){ log('🐌 Engourdi : vous n\'agissez qu\'un tour sur deux…'); endTurn(); return; }
+  p.face=[dx,dy];
+  const nx=p.x+dx, ny=p.y+dy;
+  if(nx<0||ny<0||nx>=SIZE||ny>=SIZE) return;
+  const m=monsterAt(nx,ny);
+  if(m){ playerMelee(m); endTurn(); return; }
+  if(G.map[ny][nx]===1){ return; } // mur : ne consomme pas de tour
+  p.x=nx; p.y=ny;
+  if(p.x===G.exit.x && p.y===G.exit.y){
+    if(G.exitLocked){
+      log(`🔒 Le portail est scellé ! Encore ${G.monsters.length} monstre${G.monsters.length>1?'s':''} à vaincre.`,'#ef5350');
+    }
+    else descend();
+    return;
+  }
+  endTurn();
+}
+function descend(){
+  const go=()=>{
+    G.floor++;
+    const p=G.player;
+    p.hp=Math.min(p.maxhp,p.hp+Math.round(p.maxhp*0.2));
+    p.mp=Math.min(p.maxmp,p.mp+Math.round(p.maxmp*0.25));
+    spawnFloor(); updateHUD();
+    log('🌀 Vous descendez à l\'étage '+G.floor+'. (+20% PV / +25% mana)','#ce93d8');
+    autoSave(); // sauvegarde automatique au début de chaque étage
+  };
+  // la suite est jouée à la fermeture de la modale d'arme
+  G.afterModal=go;
+  offerWeapon();
+}
+
+/* =========================================================================
+   SAUVEGARDE / CHARGEMENT
+   ========================================================================= */
+const SAVE_KEY='royaumes-du-chaos-sauvegarde';
+const SAVE_V=4;
+
+function serializeMember(p){
+  return {
+    cls:p.cls, level:p.level, xp:Math.round(p.xp),
+    hp:Math.round(p.hp), maxhp:p.maxhp, mp:Math.round(p.mp), maxmp:p.maxmp,
+    skills:p.skills.map(s=>({id:s.def.id, up:s.up})),
+    weapon:p.weapon, evo:p.evo||null,
+    artifacts:(p.artifacts||[]).map(a=>({id:a.id, lvl:a.lvl||1})).slice(0,ARTIFACT_SLOTS),
+  };
+}
+function serializeGame(){
+  return { v:SAVE_V, floor:G.floor, savedAt:Date.now(),
+    startCls:G.startCls, fragments:G.fragments, evoTokens:G.evoTokens,
+    activeIdx:clamp(G.team.indexOf(G.player),0,TEAM_MAX-1),
+    team:G.team.map(serializeMember),
+    bag:{ artifacts:G.bag.artifacts.map(a=>({id:a.id, lvl:a.lvl||1})),
+          weapons:(G.bag.weapons||[]).slice(),
+          ing:Object.assign({},G.bag.ing) },
+    potions:Object.assign({},G.potions) };
+}
+function saveToLocal(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(serializeGame())); return true; }
+  catch(e){ return false; }
+}
+function readLocalSave(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    return raw? JSON.parse(raw) : null;
+  }catch(e){ return null; }
+}
+function autoSave(){
+  if(G.state!=='play' && G.state!=='modal') return;
+  if(saveToLocal()) log('💾 Sauvegarde automatique (étage '+G.floor+').','#64b5f6');
+}
+function saveToFile(){
+  if(G.state!=='play' || !G.player) return;
+  const json=JSON.stringify(serializeGame(), null, 1);
+  saveToLocal();
+  try{
+    const blob=new Blob([json],{type:'application/json'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='royaumes-du-chaos-etage-'+G.floor+'-niv-'+G.player.level+'.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+    log('💾 Partie sauvegardée : fichier téléchargé + copie navigateur (étage '+G.floor+').','#64b5f6');
+  }catch(e){
+    log('💾 Sauvegardé dans le navigateur (étage '+G.floor+'). Le téléchargement de fichier a échoué.','#64b5f6');
+  }
+}
+function loadMember(sm){
+  if(!sm || !CLASSES[sm.cls]) throw new Error('membre invalide');
+  const p=makePlayer(sm.cls, Math.max(1, sm.level|0));
+  p.level=Math.max(1, sm.level|0);
+  p.xp=Math.max(0, Math.round(sm.xp||0));
+  if(sm.evo){
+    const e=EVOLUTIONS[p.cls].find(x=>x.id===sm.evo);
+    if(!e) throw new Error('évolution inconnue');
+    p.evo=e.id; p.name=e.name; p.emoji=e.emoji; p.atk+=e.batk;
+  }
+  p.maxhp=Math.max(1, sm.maxhp|0)||p.maxhp;
+  p.hp=clamp(Math.round(sm.hp||p.maxhp), 1, p.maxhp);
+  p.maxmp=Math.max(1, sm.maxmp|0)||p.maxmp;
+  p.mp=clamp(Math.round(sm.mp||p.maxmp), 0, p.maxmp);
+  const pool=skillPool(p);
+  p.skills=(sm.skills||[]).map(s=>{
+    const def=pool.find(d=>d.id===s.id);
+    return def? {def, up:clamp(s.up|0, 0, MAXUP), cool:0} : null;
+  }).filter(Boolean);
+  if(!p.skills.length) p.skills=[{def:SKILLS[p.cls][0], up:0, cool:0}];
+  p.weapon=(sm.weapon && sm.weapon.name && typeof sm.weapon.flat==='number')
+    ? Object.assign({}, sm.weapon, {lvl:clamp(sm.weapon.lvl|0 || 1, 1, MAXFUSE), cls:sm.weapon.cls || sm.cls})
+    : null;
+  if(Array.isArray(sm.artifacts)){
+    /* accepte l'ancien format v3 (ids bruts) et le format v4 ({id, lvl}) */
+    p.artifacts=sm.artifacts.map(x=>{
+      const id=typeof x==='string'? x : x.id;
+      const lvl=(typeof x==='object' && x.lvl)? clamp(x.lvl|0, 1, MAXFUSE) : 1;
+      return ARTIFACTS.some(a=>a.id===id)? {id, lvl} : null;
+    }).filter(Boolean).slice(0,ARTIFACT_SLOTS);
+  }
+  return p;
+}
+function loadGame(data){
+  if(!data) throw new Error('format invalide');
+  let team, startCls, fragments=0, evoTokens=0, activeIdx=0;
+  const hasTeam=Array.isArray(data.team) && data.team.length>0;
+  if(hasTeam && (data.v===2 || data.v===3 || data.v===SAVE_V)){
+    team=data.team.slice(0,TEAM_MAX).map(loadMember);
+    startCls=(CLASSES[data.startCls]? data.startCls : team[0].cls);
+    fragments=clamp(data.fragments|0, 0, 999);
+    evoTokens=clamp(data.evoTokens|0, 0, 99);
+    activeIdx=clamp(data.activeIdx|0, 0, team.length-1);
+  } else if(data.player && CLASSES[data.player.cls] && (data.v===1 || data.v===2)){
+    team=[loadMember(data.player)];           // tout premier format : héros solo
+    startCls=team[0].cls;
+  } else throw new Error('version de sauvegarde incompatible');
+  if(!team.length) throw new Error('équipe vide');
+
+  G.team=team;
+  G.player=team[activeIdx];
+  G.startCls=startCls;
+  G.fragments=fragments; G.evoTokens=evoTokens;
+  if(data.bag && (data.v===3 || data.v===SAVE_V)){
+    /* v3 : artefacts = ids bruts, pas d'armes en stock → conversion automatique */
+    const rawArts=Array.isArray(data.bag.artifacts)? data.bag.artifacts : [];
+    G.bag={
+      artifacts:rawArts.map(x=>{
+        const id=typeof x==='string'? x : x.id;
+        const lvl=(typeof x==='object' && x.lvl)? clamp(x.lvl|0, 1, MAXFUSE) : 1;
+        return ARTIFACTS.some(a=>a.id===id)? {id, lvl} : null;
+      }).filter(Boolean),
+      weapons:(data.v===SAVE_V && Array.isArray(data.bag.weapons))
+        ? data.bag.weapons.filter(w=>w && w.name && typeof w.flat==='number')
+            .map(w=>Object.assign({}, w, {lvl:clamp(w.lvl|0 || 1, 1, MAXFUSE)}))
+        : [],
+      ing:Object.assign({}, data.bag.ing||{})
+    };
+    G.potions=Object.assign({}, data.potions||{});
+  } else { G.bag={artifacts:[], weapons:[], ing:{}}; G.potions={}; }
+  G.floor=clamp(data.floor|0, 0, 250);
+  G.turn=0; G.pendingLevels=0; G.floats=[]; G.modalQueue=[];
+  G.state='play'; modalOpen=false; overlay.style.display='none';
+  $('hud').style.display='block';
+  $('skillbar').style.display='flex';
+  $('help').style.display='block';
+  logEl.innerHTML='';
+  spawnFloor(); updateHUD();
+  const names=team.map(m=>m.emoji+' '+m.name).join(', ');
+  log(`📂 Partie chargée : équipe de ${team.length} — ${names}. Étage ${G.floor}.`,'#64b5f6');
+  log('Bienvenue de retour ! L\'étage a été régénéré.','#ffd54f');
+}
+function showSaveError(){
+  showModal(`<h1>⚠ Sauvegarde illisible</h1>
+    <p>Le fichier choisi n'est pas une sauvegarde valide de Royaumes du Chaos
+    (ou elle provient d'une version incompatible).</p>`,
+    [{label:'↩ Retour au menu', cb:()=>showClassSelect()}]);
+}
+
+/* =========================================================================
+   FIN DE PARTIE
+   ========================================================================= */
+function gameOver(){
+  G.state='dead';
+  showModal(`<h1>☠ VOUS ÊTES TOMBÉ</h1>
+    <p>Le chaos vous a consumé à l'<b>étage ${G.floor}</b>, au niveau ${G.player.level}.</p>
+    <p>${G.player.emoji} ${G.player.name} — ${G.turn} tours de combat.</p>`,
+    [{label:'🔄 Recommencer une partie', cb:()=>location.reload()}]);
+}
+function winGame(){
+  G.state='win';
+  showModal(`<h1>🏆 VICTOIRE !</h1>
+    <p>Le <b style="color:#ba68c8">Dieu du Chaos</b> s'effondre en poussière d'étoiles.</p>
+    <p>Les 250 étages sont conquis, ${G.player.name} niveau ${G.player.level}. Le royaume est sauvé !</p>`,
+    [{label:'🔄 Jouer encore', cb:()=>location.reload()}]);
+}
+
+/* =========================================================================
+   RENDU
+   ========================================================================= */
+function draw(now){
+  ctx.fillStyle='#0b0b12';
+  ctx.fillRect(0,0,cv.width,cv.height);
+  if(!G.map){ requestAnimationFrame(draw); return; }
+  const p=G.player;
+  const camX=clamp(p.x*T+T/2-cv.width/2, 0, SIZE*T-cv.width);
+  const camY=clamp(p.y*T+T/2-cv.height/2, 0, SIZE*T-cv.height);
+  const x0=Math.floor(camX/T), y0=Math.floor(camY/T);
+  const x1=Math.ceil((camX+cv.width)/T), y1=Math.ceil((camY+cv.height)/T);
+
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    if(x<0||y<0||x>=SIZE||y>=SIZE) continue;
+    const vis=G.vis[y][x], exp=G.explored[y][x];
+    if(!vis&&!exp) continue;
+    const px=x*T-camX, py=y*T-camY;
+    if(G.map[y][x]===1){
+      ctx.fillStyle=vis?'#3a3450':'#232030';
+      ctx.fillRect(px,py,T,T);
+      ctx.fillStyle=vis?'#2c2740':'#1a1826';
+      ctx.fillRect(px+2,py+2,T-4,T-4);
+    } else {
+      ctx.fillStyle=vis?'#1e1c2a':'#14131d';
+      ctx.fillRect(px,py,T,T);
+      if(vis && (x+y)%2===0){ ctx.fillStyle='#22202e'; ctx.fillRect(px,py,T,T); }
+    }
+    /* portail de sortie */
+    if(x===G.exit.x&&y===G.exit.y&&exp){
+      const locked=G.exitLocked;
+      const pulse=Math.sin(now/300)*0.5+0.5;
+      ctx.beginPath();
+      ctx.arc(px+T/2,py+T/2,T*0.38,0,Math.PI*2);
+      ctx.fillStyle=locked?'rgba(120,120,120,'+(0.25+pulse*0.2)+')':'rgba(180,80,255,'+(0.3+pulse*0.35)+')';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px+T/2,py+T/2,T*0.22,0,Math.PI*2);
+      ctx.fillStyle=locked?'#555':'#ce93d8';
+      ctx.fill();
+      ctx.font=(T*0.5)+'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      if(!locked){
+        ctx.fillText('🌀',px+T/2,py+T/2+1);
+      } else {
+        ctx.fillText('🔒',px+T/2,py+T/2+1);
+      }
+    }
+  }
+  /* monstres */
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(const m of G.monsters){
+    if(!G.vis[m.y][m.x]) continue;
+    const px=m.x*T-camX+T/2, py=m.y*T-camY+T/2;
+    if(m.isBoss){ // halo de boss
+      ctx.beginPath(); ctx.arc(px,py,T*0.55,0,Math.PI*2);
+      ctx.fillStyle='rgba(186,104,200,'+(Math.sin(now/250)*0.15+0.2)+')'; ctx.fill();
+    }
+    ctx.font=(T*0.82)+'px "Segoe UI Emoji", serif';
+    ctx.fillText(m.emoji,px,py+1);
+    /* barre de vie */
+    const w=T*0.8;
+    ctx.fillStyle='#000'; ctx.fillRect(px-w/2,py-T*0.62,w,4);
+    ctx.fillStyle=m.hp/m.maxhp>0.5?'#e53935':(m.hp/m.maxhp>0.25?'#ff9800':'#ffeb3b');
+    ctx.fillRect(px-w/2,py-T*0.62,w*clamp(m.hp/m.maxhp,0,1),4);
+    if(m.statuses.burn>0){ ctx.font=(T*0.4)+'px serif'; ctx.fillText('🔥',px+T*0.4,py-T*0.35); }
+    if(m.statuses.root>0){ ctx.font=(T*0.4)+'px serif'; ctx.fillText('⛓',px-T*0.4,py-T*0.35); }
+  }
+  /* joueur */
+  {
+    const px=p.x*T-camX+T/2, py=p.y*T-camY+T/2;
+    ctx.font=(T*0.85)+'px "Segoe UI Emoji", serif';
+    ctx.fillText(p.emoji,px,py+1);
+    if(p.statuses.def>0){ ctx.beginPath(); ctx.arc(px,py,T*0.55,0,Math.PI*2); ctx.strokeStyle='rgba(144,202,249,.7)'; ctx.lineWidth=2; ctx.stroke(); }
+    if(p.statuses.rage>0){ ctx.beginPath(); ctx.arc(px,py,T*0.55,0,Math.PI*2); ctx.strokeStyle='rgba(255,138,101,.7)'; ctx.lineWidth=2; ctx.stroke(); }
+    /* flèche-boussole vers le monstre le plus proche / la sortie */
+    if(G.arrow && G.arrow.life>0){
+      G.arrow.life-=0.006;
+      const a=Math.atan2(G.arrow.dy,G.arrow.dx);
+      const r=T*1.15;
+      const ax=px+Math.cos(a)*r, ay=py+Math.sin(a)*r;
+      ctx.save();
+      ctx.globalAlpha=clamp(G.arrow.life,0,1);
+      ctx.translate(ax,ay); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(9,0); ctx.lineTo(-6,-7); ctx.lineTo(-6,7); ctx.closePath();
+      ctx.fillStyle=G.arrow.color; ctx.fill();
+      ctx.strokeStyle='#000'; ctx.lineWidth=1; ctx.stroke();
+      ctx.restore();
+      ctx.font='bold 11px monospace';
+      ctx.fillStyle='#000'; ctx.fillText(G.arrow.dist+' case'+(G.arrow.dist>1?'s':''), px+Math.cos(a)*(r+22)+1, py+Math.sin(a)*(r+22)+1);
+      ctx.fillStyle=G.arrow.color; ctx.fillText(G.arrow.dist+' case'+(G.arrow.dist>1?'s':''), px+Math.cos(a)*(r+22), py+Math.sin(a)*(r+22));
+      ctx.globalAlpha=1;
+    }
+  }
+  /* textes flottants */
+  for(const f of G.floats){
+    f.life-=0.02;
+    const px=f.x*T-camX+T/2, py=f.y*T-camY+T/2 - (1-f.life)*28;
+    ctx.globalAlpha=clamp(f.life,0,1);
+    ctx.font='bold 13px monospace';
+    ctx.fillStyle='#000'; ctx.fillText(f.text,px+1,py+1);
+    ctx.fillStyle=f.color; ctx.fillText(f.text,px,py);
+    ctx.globalAlpha=1;
+  }
+  G.floats=G.floats.filter(f=>f.life>0);
+  requestAnimationFrame(draw);
+}
+
+/* =========================================================================
+   ENTRÉES
+   ========================================================================= */
+const KEYMAP={
+  ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0],
+  w:[0,-1], s:[0,1], a:[-1,0], d:[1,0],
+  z:[0,-1], q:[-1,0], // clavier AZERTY (zqsd)
+};
+document.addEventListener('keydown', e=>{
+  if(G.state!=='play'){ return; }
+  if(KEYMAP[e.key]){ e.preventDefault(); tryMove(KEYMAP[e.key][0],KEYMAP[e.key][1]); return; }
+  const k=e.key.toLowerCase();
+  if(k==='t'){ e.preventDefault(); showTeamModal(); return; }
+  if(k==='p'){ e.preventDefault(); showLaboModal(); return; }
+  if(k===' '){ e.preventDefault(); log('⏳ Vous attendez…'); endTurn(); return; }
+  const n=parseInt(k);
+  if(n>=1&&n<=7){ e.preventDefault(); castSkill(n-1); }
+});
+
+/* =========================================================================
+   DÉMARRAGE
+   ========================================================================= */
+function startGame(clsId){
+  const p=makePlayer(clsId);
+  G.player=p; G.team=[p]; G.startCls=clsId;
+  G.fragments=0; G.evoTokens=0; G.modalQueue=[];
+  G.bag={artifacts:[], weapons:[], ing:{}}; G.potions={};
+  G.floor=0; G.turn=0; G.pendingLevels=0;
+  spawnFloor();
+  G.state='play';
+  $('hud').style.display='block';
+  $('skillbar').style.display='flex';
+  $('help').style.display='block';
+  logEl.innerHTML='';
+  log(`Bienvenue, ${G.player.name} ! Descendez jusqu'au niveau 250 pour affronter le Dieu du Chaos. Bonne chance.`, '#ffd54f');
+  log('💡 Vainquez les Fragments pour recruter des héros (👥 équipe de 4 max) et débloquez une évolution tous les 2 Fragments (touche T).', '#8d8d99');
+  updateHUD();
+}
+
+/* petit crochet : après fermeture d'une modale avec G.afterModal défini,
+   on relance la file de modales en attente (niveaux, recrues, évolutions) */
+const _origShowModal=showModal;
+showModal=function(html, buttons){
+  _origShowModal(html, buttons.map(b=>({label:b.label, cls:b.cls, cb:()=>{
+    b.cb&&b.cb();
+    if(G.afterModal){ const f=G.afterModal; G.afterModal=null; f(); }
+    pumpModals();
+    queueLevelUp();
+  }})));
+};
+
+/* ---------- sauvegarde : bouton en jeu + chargement via fichier ---------- */
+$('saveBtn').onclick=()=>{ saveToFile(); };
+$('teamBtn').onclick=()=>{ showTeamModal(); };
+$('laboBtn').onclick=()=>{ showLaboModal(); };
+$('loadFile').addEventListener('change', e=>{
+  const f=e.target.files && e.target.files[0];
+  e.target.value='';
+  if(!f) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{ loadGame(JSON.parse(reader.result)); }
+    catch(err){ showSaveError(); }
+  };
+  reader.onerror=()=>showSaveError();
+  reader.readAsText(f);
+});
+
+requestAnimationFrame(draw);
+showClassSelect();
+</script>
+</body>
+</html>

@@ -1,0 +1,648 @@
+# SPECIFICATION — « Royaumes du Chaos » ⚔
+
+> **Objet de ce document** : décrire le jeu de façon suffisamment précise (données, formules,
+> algorithmes, interface, équilibrage, tests) pour qu'il puisse être **reconstruit à l'identique**
+> à partir de cette seule spécification. Si vous (IA ou humain) recevez ce fichier, suivez le
+> §26 « Guide de reconstruction pas à pas ».
+
+---
+
+## 1. Vue d'ensemble & contraintes
+
+- **Roguelike médiéval 2D, tour par tour, tuiles**, jouable **dans le navigateur** depuis un
+  fichier local (`file://`) — **aucun serveur, aucune dépendance, aucun build**.
+- **Un seul fichier** : `index.html` (HTML + CSS + un unique `<script>` JavaScript vanilla).
+  Un `README.md` (manuel joueur) et ce `SPECIFICATION.md` l'accompagnent.
+- Canvas plein écran, rendu `requestAnimationFrame`, emoji comme sprites.
+- But : descendre les **250 étages** et vaincre le **Dieu du Chaos** (étage 250).
+- Machine d'états : `G.state ∈ {'menu','play','modal','dead','win'}`.
+
+## 2. Structure du fichier `index.html` (ordre exact des sections)
+
+```
+<head> … <style> (CSS : HUD, skillbar, log, help, modales, cartes de classe, typeTag, .sspec)
+<body>
+  <canvas id="game">
+  <div id="hud">        : hudName, floorLine, monsterTxt, hudLvl, hudXpTxt, xpFill,
+                          hpTxt/hpFill/hpBarTxt, mpTxt/mpFill/mpBarTxt, weaponLine,
+                          saveBtn (💾), teamBtn (👥), laboBtn (🧪), teamLine
+  <div id="skillbar">   : une div .slot par compétence du héros actif
+  <div id="log">        : journal de combat (30 lignes max)
+  <div id="help">       : aide bas-droite (raccourcis)
+  <div id="overlay"><div id="modal"> : modales
+  <input type="file" id="loadFile">  : caché, chargement de sauvegarde
+<script> (ordre des blocs) :
+  1. Utilitaires (rnd, ri, choice, clamp, cheb, los)
+  2. Types de dégâts (TYPE_INFO, CHART, typeMult)
+  3. CLASSES (4)
+  4. SKILLS (4 classes × 7 compétences)
+  5. EVOLUTIONS (4 classes → 32 voies × 3 compétences)
+  6. MONSTERS (11 types) + floorPool
+  7. WEAPON_NAMES + genWeapon + WEAPON_SPECS
+  8. ARTIFACTS + ARTIFACT_SLOTS + INGREDIENTS + ING_WEIGHTS + RECIPES
+  9. État global G + canvas/resize
+ 10. genFloor (génération d'étage) + makeMonster + spawnFloor
+ 11. computeVisible (brouillard) + makePlayer + skillPool + applyEvolution
+     + hasArtifact + weaponMult/weaponFlat + skillDmg + playerAtk
+     + RANGE_CAP + skillSpec + xpNext
+ 12. log/updateHUD/typeTag/renderSkillbar
+ 13. showModal + file de modales (pumpModals, queueModal, queueLevelUp)
+     + showClassSelect (menu) + gainXp/openLevelUp/afterLevelChoice
+     + offerWeapon + équipe (offerCompanion, queueEvolution, chooseEvolutionFor,
+       showTeamModal, setActive, dismissMember) + labo (showLaboModal, chooseWeaponHero,
+       equipWeapon, unequipWeapon, fuseWeapons, chooseArtifactHero, equipArtifact,
+       unequipArtifact, fuseArtifacts, craftPotion, usePotion)
+ 14. Combat : floatText, dropIngredient, dropArtifact, damageMonster, killMonster,
+     healPlayer, healSilent, playerMelee, visibleEnemiesInRange, castSkill
+ 15. IA monstres : monsterAt, isWalkable, hurtPlayer, monsterRangedAttack,
+     monsterMeleeAttack, stepToward, monsterAct, chaosGodAct, tickMonsterStatuses
+ 16. endTurn + tryMove + descend
+ 17. Sauvegarde : SAVE_KEY/SAVE_V, serializeMember/serializeGame, saveToLocal,
+     readLocalSave, autoSave, saveToFile, loadMember, loadGame, showSaveError
+ 18. gameOver + winGame
+ 19. draw (rendu)
+ 20. KEYMAP + keydown
+ 21. startGame
+ 22. Wrapper showModal (crochet G.afterModal + relance de la file) + câblage boutons
+     (saveBtn, teamBtn, laboBtn, loadFile) + requestAnimationFrame(draw) + showClassSelect()
+```
+
+## 3. État global `G` (schéma exact)
+
+```js
+const SIZE=50, T=26;              // grille 50×50, tuile 26 px
+const G = {
+  state:'menu', floor:0, turn:0,
+  player:null,                    // référence au MEMBRE ACTIF de team
+  team:[],                        // équipe, max TEAM_MAX=4 membres
+  startCls:null,                  // classe du personnage de départ (exclue des recrues)
+  fragments:0,                    // Fragments du Chaos vaincus (compteur)
+  evoTokens:0,                    // évolutions en attente de choix
+  modalQueue:[],                  // modales en file : {html, buttons, tag} ou {tag:'level'}
+  bag:{artifacts:[], weapons:[], ing:{}}, // butin : artefacts {id,lvl} + armes + ingrédients (id→nombre)
+  potions:{},                     // potions fabriquées (id recette → nombre)
+  monsters:[], map:null, explored:null, exit:null, exitLocked:false,
+  pendingLevels:0, floats:[], keys:{},
+  arrow:null,                     // boussole : {dx, dy, dist, life, color}
+  afterModal:null,                // crochet : fonction lancée après fermeture de modale
+};
+```
+
+Hors `G` : `modalOpen` (booléen), `G.vis` (grille de visibilité, recréée par `computeVisible`).
+
+## 4. Utilitaires
+
+```js
+rnd = n => Math.floor(Math.random()*n)
+ri = (a,b) => a + rnd(b-a+1)          // entier inclusif
+choice = a => a[rnd(a.length)]
+clamp = (v,a,b) => max(a, min(b, v))
+cheb = (a,b) => max(|a.x-b.x|, |a.y-b.y|)   // distance de Tchebychev (8 directions)
+los(x0,y0,x1,y1) : Bresenham ; renvoie false si un mur (map=1) est traversé
+```
+
+## 5. Types de dégâts (8)
+
+`normal, feu, eau, terre, air, noire, lumiere, esprit` — chacun avec nom + couleur
+(`TYPE_INFO`). Table d'efficacité **type d'ATTAQUE → nature du DÉFENSEUR** (`CHART`) :
+
+| Attaque | ×1,5 contre | ×0,6/0,75 contre |
+|---|---|---|
+| feu | air | eau (0,6) |
+| eau | feu | terre (0,6) |
+| air | terre | eau (0,6) |
+| terre | eau | air (0,6) |
+| noire | lumiere | esprit (0,75) |
+| lumiere | noire | — |
+| esprit | noire | lumiere (0,75) |
+| normal | — | — |
+
+`typeMult(atk,nat)` = valeur de la table ou 1. Les dégâts finaux sont
+`max(1, round(montant × mult))`. L'effet `pierce` ignore la table (mult=1).
+
+## 6. Classes (4)
+
+| id | nom | emoji | PV | mana | +PV/niv | +mana/niv | att base | passif |
+|---|---|---|---|---|---|---|---|---|
+| mage | Mage | 🧙 | 70 | 60 | 12 | 8 | 6 | — |
+| tank | Tank | 🛡️ | 135 | 25 | 18 | 4 | 8 | — |
+| epeiste | Épeiste | ⚔️ | 100 | 40 | 14 | 6 | 10 | vole 15 % des dégâts infligés |
+| archer | Archer | 🏹 | 85 | 50 | 12 | 7 | 8 | +1 mana par tour |
+
+**Plafonds de longue portée** (`RANGE_CAP`) : mage 5, archer 5, epeiste 3, tank 2.
+Aucune compétence ne dépasse son plafond ; chaque classe possède au moins une attaque à son plafond.
+
+## 7. Compétences de base (4 × 7)
+
+Chaque définition : `{id, name, type, mana, range, dmg, effect, desc}` (+ `cd` optionnel).
+`dmg` est la **base** ; pour l'effet `heal`, `dmg` = **pourcentage** des PV max soignés ;
+pour `mana`, `dmg` = points de mana restaurés. La 1ʳᵉ compétence est acquise au niveau 1.
+
+**Mage** : m1 Boule de Feu (feu, 8, portée 4, 15, damage) · m2 Jet d'Eau (eau, 10, 5, 16, slow) ·
+m3 Rafale Tranchante (air, 12, 3, 13, splash2) · m4 Prison de Terre (terre, 13, 3, 12, root) ·
+m5 Siphon d'Âme (noire, 16, 3, 22, drain) · m6 Lumière Sacrée (lumiere, 12, 5, 15, holy) ·
+m7 Écho des Esprits (esprit, 18, 3, 13, aoe).
+
+**Tank** : t1 Frappe de Bouclier (terre, 6, 1, 12, stun) · t2 Mur de Pierre (terre, 10, 0, 0, shield) ·
+t3 Onde de Choc (air, 12, 2, 13, aoe) · t4 Vague Réconfortante (eau, 12, 0, 22 %, heal) ·
+t5 Colère Tellurique (terre, 16, 1, 24, damage) · t6 Sanctification (lumiere, 14, 0, 0, cleanse) ·
+t7 Cri de Guerre (esprit, 8, 0, 0, rage).
+
+**Épeiste** : e1 Fente Rapide (normal, 6, 1, 9, multi2) · e2 Lame de Vent (air, 8, 3, 15, damage) ·
+e3 Danse des Lames (normal, 14, 1, 9, multi3) · e4 Lame Ardente (feu, 12, 1, 18, burn) ·
+e5 Riposte du Faucon (air, 10, 1, 16, dodge, **cd 3**) · e6 Frappe des Esprits (esprit, 16, 1, 21, pierce) ·
+e7 Exécution (noire, 20, 1, 24, execute).
+
+**Archer** : a1 Tir à l'Arc (normal, 3, 4, 12, damage) · a2 Flèche Perforante (normal, 10, 4, 16, pierce) ·
+a3 Volée (normal, 16, 3, 11, aoe) · a4 Jet Précis (air, 10, 5, 18, damage) ·
+a5 Flèche Barbelée (normal, 12, 4, 14, slow) · a6 Esquive du Chasseur (air, 8, 3, 12, dodge) ·
+a7 Tir Mortel (noire, 18, 4, 22, execute).
+
+### Sémantique des effets (switch de `castSkill`)
+
+Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés par distance,
+**ciblage automatique du plus proche**. Effets nécessitant une cible :
+`damage, slow, root, drain, holy, burn, execute, multi2, multi3, dodge, splash2, pierce, stun`.
+
+| effet | comportement exact |
+|---|---|
+| damage | dégâts simples sur la 1ʳᵉ cible |
+| slow | dégâts + `statuses.slow=2` (la cible n'agit qu'1 tour sur 2, sur tours impairs) |
+| root | dégâts + `statuses.root=2` (immobile) |
+| stun | dégâts + `statuses.stun=1` |
+| burn | dégâts + `statuses.burn=3` (5 % PV max du monstre par tour) |
+| drain | dégâts + soigne le lanceur de 50 % des dégâts réels |
+| holy | dégâts **×2 si la cible est de nature `noire`** |
+| execute | dégâts ×2 si cible < 30 % PV, + vole 25 % des dégâts en PV |
+| multi2 | 2 frappes sur la même cible (si elle survit) |
+| multi3 | 3 frappes sur les ennemis ≤ portée, la plus proche d'abord, arrêt si plus de cible |
+| dodge | dégâts + `statuses.dodge=1` (esquive le prochain coup reçu) |
+| splash2 | frappe les 2 ennemis les plus proches à portée |
+| aoe | frappe **tous** les ennemis à ≤ portée (portée = `range` de la compétence) |
+| pierce | dégâts en **ignorant la table d'efficacité** |
+| heal | soigne `dmg` % des PV max du lanceur |
+| shield | `statuses.def=3` (−50 % dégâts subis) |
+| rage | `statuses.rage=3` (+30 % dégâts infligés) |
+| cleanse | retire brûlure/malédiction/poison du lanceur + soigne 12 % PV max |
+| mana | restaure `dmg` points de mana |
+
+### ⚙ Spécialités affichées (sous la ligne d'amélioration, dans la barre de sorts)
+
+`skillSpec(sk)` dérive l'étiquette, dans cet ordre de priorité :
+1. `(range||1) >= RANGE_CAP[classe]` → `🏹 Longue portée (max N cases)`
+2. execute → `💥 Dégâts lourds (x2 si cible affaiblie)`
+3. aoe/splash2/multi3 → `⚔ Attaque de zone`
+4. slow/root/stun/burn → `🕸 Effet de statut`
+5. shield/rage/heal/cleanse/mana/dodge → `💫 Buff / soin du héros`
+6. drain → `🩸 Vol de vie` ; 7. pierce → `🎯 Perforante` ; 8. multi2 → `⚔ Frappe multiple` ;
+9. sinon `⚔ Dégâts ciblés`.
+
+Les compétences d'évolution portent en plus `— voie {NomDeLÉvolution}` (champ `evoName`
+posé sur les defs par `skillPool`).
+
+## 8. Évolutions de classe
+
+**Déclencheur** : à chaque **2 Fragments vaincus** (`G.fragments % 2 === 0`), `G.evoTokens++`
+et une modale propose de choisir **un héros de l'équipe non encore évolué** (actif ou réserve),
+puis sa **voie** (définitive, une seule évolution par héros). Un bouton « Plus tard » conserve
+le jeton, réutilisable depuis l'onglet 👥 Équipe.
+
+**Effet** (`applyEvolution`) : bonus permanents `bhp` PV max / `bmp` mana max / `batk` attaque ;
+nom et emoji du héros deviennent ceux de la voie ; les **3 compétences exclusives** de la voie
+s'ajoutent au pool apprenable (`skillPool` = `SKILLS[cls]` + compétences de la voie).
+
+Structure : `EVOLUTIONS[cls]` = liste de `{id, name, emoji, bhp, bmp, batk, desc, skills:[3 defs]}`.
+
+**Mage (10 voies)** : necro ☠️ Nécromancien (15/10/0) · soigneur 💛 Soigneur (20/15/0) ·
+buffer 🌟 Maître des Auras (10/20/0) · lourd 🗿 Mage Lourd (40/5/2) · mfeu 🔥 (0/10/0) ·
+mvent 🌪️ (0/10/0) · mterre 🪨 (15/0/0) · mlum ✨ (0/15/0) · mtenebres 🌑 (0/15/0) ·
+mesprit 👁️ (0/15/0).
+Compétences (id, type, mana, portée, dmg, effet) :
+- necro : mn1 Drain d'Essence (noire,14,3,20,drain) · mn2 Nova d'Âmes (noire,20,3,15,aoe) · mn3 Verdict du Tombeau (noire,22,3,26,execute)
+- soigneur : ms1 Source de Vie (lumiere,14,0,35 %,heal) · ms2 Purification (lumiere,12,0,0,cleanse) · ms3 Bouclier de Lumière (lumiere,12,0,0,shield)
+- buffer : mb1 Hymne Guerrière (esprit,10,0,0,rage) · mb2 Bouclier Spirituel (esprit,12,0,0,shield) · mb3 Vague de Mana (esprit,6,0,30,mana)
+- lourd : ml1 Météore (terre,26,3,34,aoe) · ml2 Écrasement (terre,16,3,24,stun) · ml3 Peau de Roche (terre,10,0,0,shield)
+- mfeu : mf1 Fournaise (feu,22,3,20,aoe) · mf2 Trait Incandescent (feu,12,4,22,burn) · mf3 Immolation (feu,16,3,16,splash2)
+- mvent : mv1 Cyclone (air,20,3,17,aoe) · mv2 Foudre (air,18,5,30,pierce) · mv3 Brise Létale (air,14,4,18,slow)
+- mterre : mt1 Éruption (terre,20,3,18,aoe) · mt2 Empalage (terre,14,3,22,root) · mt3 Fracture (terre,16,3,20,stun)
+- mlum : mli1 Colonne Sacrée (lumiere,16,5,24,holy) · mli2 Aube Guérisseuse (lumiere,14,0,25 %,heal) · mli3 Jugement Céleste (lumiere,20,5,26,execute)
+- mtenebres : mte1 Étreinte Noire (noire,14,3,20,drain) · mte2 Éclipse (noire,22,3,19,aoe) · mte3 Verdict Sombre (noire,20,3,25,execute)
+- mesprit : mes1 Communion (esprit,20,3,16,aoe) · mes2 Blessure Fantôme (esprit,16,4,26,pierce) · mes3 Murmures Glacés (esprit,12,4,16,slow)
+
+**Tank (6 voies, éléments)** : tfeu 🔥 (30/0/2) · teau 💧 (35/0/0) · tvent 🌪️ (20/0/1) ·
+tlum ✨ (25/8/0) · ttenebres 🌑 (30/0/2) · tesprit 👁️ (25/8/0).
+- tfeu : tf1 Explosion Pyrique (feu,16,1,16,aoe) · tf2 Frappe Volcanique (feu,12,1,20,burn) · tf3 Armure en Fusion (feu,12,0,0,shield)
+- teau : ta1 Poing de Marée (eau,12,1,18,slow) · ta2 Marée Reposante (eau,14,0,30 %,heal) · ta3 Carapace de Glace (eau,12,0,0,shield)
+- tvent : tv1 Tornade (air,16,1,15,aoe) · tv2 Coup de Tempête (air,14,1,19,stun) · tv3 Ouragan Défensif (air,12,0,0,shield)
+- tlum : tl1 Bastion Sacré (lumiere,12,0,0,shield) · tl2 Lumière Vengeresse (lumiere,14,1,18,holy) · tl3 Onde Purificatrice (lumiere,14,0,0,cleanse)
+- ttenebres : tt1 Drain du Gardien (noire,14,1,17,drain) · tt2 Murmure Obscur (noire,16,1,14,aoe) · tt3 Caresse de l'Ombre (noire,18,1,22,execute)
+- tesprit : ts1 Fracas Spectral (esprit,16,1,14,aoe) · ts2 Ancre Spirituelle (esprit,12,0,0,shield) · ts3 Vengeance des Âmes (esprit,16,1,18,drain)
+
+**Épeiste (6 voies, éléments)** : efeu 🔥 (0/0/3) · eeau 💧 (15/0/0) · event 🌪️ (0/0/2) ·
+elum ✨ (10/8/0) · etenebres 🌑 (0/0/3) · eesprit 👁️ (10/0/2).
+- efeu : ef1 Lance de Braise (feu,12,3,19,burn) · ef2 Danse Infernale (feu,18,1,11,multi3) · ef3 Crochet Ardent (feu,14,1,22,burn)
+- eeau : ee1 Piqûre de Marée (eau,12,1,18,slow) · ee2 Parade Liquide (eau,10,3,14,dodge) · ee3 Torrent d'Acier (eau,14,1,12,multi2)
+- event : ev1 Tornade de Lames (air,18,1,11,multi3) · ev2 Foulée du Vent (air,10,3,14,dodge) · ev3 Coupe-Cyclone (air,16,3,15,splash2)
+- elum : el1 Frappe Radieuse (lumiere,14,1,19,holy) · el2 Égide du Pèlerin (lumiere,12,0,0,shield) · el3 Aube Tranchante (lumiere,18,1,23,execute)
+- etenebres : et1 Fauchage Noir (noire,18,1,23,execute) · et2 Marque du Vide (noire,14,1,19,burn) · et3 Danse Macabre (noire,18,1,11,multi3)
+- eesprit : es1 Lame Spectrale (esprit,16,1,20,pierce) · es2 Écho du Duel (esprit,14,1,13,multi2) · es3 Souffle de l'Aïeul (esprit,16,1,17,drain)
+
+**Archer (10 voies)** : avent 🌪️ (0/10/0) · afeu 🔥 (0/10/0) · aeau 💧 (10/10/0) ·
+aterre 🪨 (15/0/0) · alum ✨ (0/15/0) · atenebres 🌑 (0/15/0) · aesprit 👁️ (0/15/0) ·
+mousq 🎺 Mousquetaire (10/0/1) · sniper 🎯 (0/0/3) · cowboy 🤠 (10/0/2).
+- avent : av1 Rafale de Flèches (air,18,3,11,multi3) · av2 Trait Fantôme (air,16,5,22,pierce) · av3 Bourrasque (air,18,3,14,aoe)
+- afeu : af1 Flèche Enflammée (feu,12,4,19,burn) · af2 Pluie de Feu (feu,20,3,16,aoe) · af3 Boutefeu (feu,16,4,14,splash2)
+- aeau : aa1 Flèche de Glace (eau,12,4,17,slow) · aa2 Torrent (eau,20,3,15,aoe) · aa3 Tir Noyeur (eau,16,5,20,pierce)
+- aterre : at1 Flèche de Silex (terre,14,4,18,stun) · at2 Éboulement (terre,20,3,16,aoe) · at3 Flèche Racine (terre,12,4,14,root)
+- alum : al1 Flèche Céleste (lumiere,14,4,18,holy) · al2 Aube Purificatrice (lumiere,12,0,20 %,cleanse — en fait : cleanse soigne 12 % fixe) · al3 Verdict Céleste (lumiere,20,4,24,execute)
+- atenebres : an1 Flèche Vampirique (noire,14,4,18,drain) · an2 Pluie Noire (noire,20,3,15,aoe) · an3 Tir du Vide (noire,20,4,23,execute)
+- aesprit : as1 Flèche Spectrale (esprit,16,5,21,pierce) · as2 Murmure du Chasseur (esprit,12,4,14,slow) · as3 Communion Sauvage (esprit,16,4,17,drain)
+- mousq : am1 Tir de Mousquet (normal,14,5,24,pierce) · am2 Baïonnette (normal,12,1,13,multi2) · am3 Poudre Noire (feu,20,3,17,aoe)
+- sniper : asn1 Tir Perforant (normal,22,5,32,pierce) · asn2 Visée Parfaite (normal,20,5,24,execute) · asn3 Camouflage (air,10,3,12,dodge)
+- cowboy : ac1 Tir Rapide (normal,18,3,12,multi3) · ac2 Lasso (terre,12,3,12,root) · ac3 Coup de Revolver (noire,18,4,22,execute)
+
+## 9. Monstres
+
+| type | nom | emoji | PV | att | XP | nature | mêlée | distance (rtype) | capacité |
+|---|---|---|---|---|---|---|---|---|---|
+| goblin | Goblin | 👺 | 20 | 4 | 12 | terre | oui | non | coup double 30 % |
+| orc | Orc | 👹 | 38 | 7 | 18 | terre | oui | non | charge furieuse ×2 tous les 3 coups + **25 % étourdit le joueur 1t** |
+| squelette | Squelette | 💀 | 32 | 6 | 20 | noire | oui | oui (normal) | réanimation 1× à 40 % PV |
+| dragon | Dragon | 🐉 | 65 | 10 | 35 | feu | oui | oui (feu) | souffle : brûlure joueur 2t |
+| liche | Liche | ☠️ | 48 | 11 | 40 | noire | non | oui (noire) | **drain : se soigne d'1/3 des dégâts infligés** ; **30 % poison joueur 3t** ; invoque squelette (≤2 invocations, tous les 6 coups) |
+| chevalier | Chevalier Squelette | 🦴 | 75 | 9 | 32 | noire | oui | non | bouclier 20 % PV max tous les 4 coups |
+| demon | Démon | 😈 | 58 | 12 | 45 | noire | oui | oui (noire) | malédiction 3t (−25 % dégâts joueur) tous les 5 coups |
+| granddemon | Grand Démon | 👿 | 115 | 16 | 75 | noire | oui | oui (noire) | aura infernale (att ×0,4 feu) + attaque en mêlée |
+| roidemon | Roi Démon | 👑 | 140 | 20 | 110 | noire | oui | oui (noire) | soin 5 % PV max tous les 6 coups ; nova à distance ; **25 % engourdit le joueur 2t** |
+| fragment | Fragment du Chaos | 🔮 | 130 | 12 | 220 | noire | oui | oui (noire) | régén 2 % tous les 6 coups ; éclat à distance ×1,1 |
+| chaosgod | Dieu du Chaos | 🌌 | 380 | 13 | 9999 | esprit | oui | oui (noire) | voir §9.3 |
+
+### 9.1 Scaling (`makeMonster(type,x,y,mL,isBoss,bossNum)`)
+
+```
+hpF  = 1 + 0.4*(mL-1)          atkF = 1 + 0.15*(mL-1)
+hp   = round(base.hp * hpF * (isBoss ? (chaosgod ? 1.5 : 2) : 1))
+atk  = round(base.atk * (chaosgod ? 1+0.06*(mL-1) : atkF))
+range = chaosgod ? 5 : 3
+statuts : {burn:0, slow:0, root:0, stun:0, shield:0} ; flags : revived, cd, summons, active
+nom du Fragment boss : 'Fragment du Dieu du Chaos n°X' (X = floor/10)
+```
+
+### 9.2 IA commune (`monsterAct`)
+
+1. `cd++` ; **étourdi** → décrémente et passe ; **lenteur** → n'agit pas si `G.turn` impair.
+2. Activation (**aggro**) si distance ≤ `AGGRO_R = 16` avec LOS (`m.active` persiste ensuite) ;
+   sinon errance (10 % de chance d'un pas aléatoire).
+3. Capacité spéciale du type (§9), sinon : approche (`stepToward` joueur, 8 directions triées
+   par distance, `root` bloque) ; **règle anti coupe de coin : un pas diagonal exige que les
+   deux cases orthogonales adjacentes soient libres — les monstres ne traversent jamais les
+   murs** ; attaque mêlée si adjacent ; tir à distance si
+   `ranged && d ≤ range && LOS` (`monsterRangedAttack` = `round(atk×0.9×mult)` de type `rtype` ;
+   `monsterMeleeAttack` = `round(atk×mult)`, type feu pour dragon, noire pour nature noire
+   sauf chevalier, sinon normal).
+4. `tickMonsterStatuses` en fin de tour : brûlure 5 % PV max (peut tuer), décrémente
+   slow/root, shield ≥ 0.
+
+### 9.3 Dieu du Chaos (`chaosGodAct`)
+
+Tous les 7 coups : invoque un Démon (≤2 invoqués au total, niveau moitié). Tous les 8 coups :
+régén 2 %. À distance ≤ 5 avec LOS : attaque `round(atk×1,1)` d'un type aléatoire parmi
+noire/feu/esprit/terre. Mêlée : attaque noire. Sinon approche.
+
+## 10. Génération d'étage (`genFloor`)
+
+Grille 50×50 remplie de murs (1). **Marche d'ivrogne 4-directions** depuis (25,25) :
+direction aléatoire parmi N/S/E/O, position bornée à [1,48], creuse la case ; jusqu'à
+**1080 cases creusées** ou 80 000 pas (4 directions ⇒ connexité garantie). BFS des distances
+depuis le départ ; **sortie = case praticable la plus lointaine**. Retour
+`{grid, start:(25,25), exit, dist}`.
+
+## 11. Peuplement (`spawnFloor`)
+
+- Joueur replacé en (25,25), monstres vidés, `explored` réinitialisé.
+- **Bande d'un seul type** (tiré de `floorPool`) : 10-16 monstres (f ≥ 200 : 8-12 ;
+  f ≥ 240 : 6-10), placés sur cases praticables à **distance BFS ≥ 12** (pas sur la sortie),
+  `mL = clamp(round(0.55×niveauActif + 0.45×étage) + ri(-1,1), 1, 999)`.
+- **Portail scellé tant qu'un monstre vit** (`exitLocked = monsters.length > 0` ; faux à l'étage 0).
+- **Fragment** tous les 10 étages (10…240) : placé à distance BFS ≥ 25, `mL = niveau actif + 2`,
+  boss n° = étage/10.
+- **Étage 250** : Dieu du Chaos en (25,25), `mL = niveau actif + 5`.
+- `floorPool(f)` : f<10 goblin · f<30 orc · f<50 orc+goblin · f<100 +dragon,squelette ·
+  f<150 +liche,chevalier · f<200 +demon · f<240 +granddemon · f<250 roidemon · 250 rien.
+
+**Anti-blocage** : étages 1-249, tous les 15 tours, si < 4 monstres et qu'un **boss vivant**
+est présent → 1 monstre errant du pool apparaît à ≥ 15 cases du joueur (source d'XP).
+
+**Anti-softlock du portail** : tuer le dernier monstre (hors étage 250) ouvre le portail :
+message « 🔓 ÉTAGE NETTOYÉ ! » + boussole violette vers la sortie. Marcher sur un portail
+scellé : message « Encore N monstres à vaincre ».
+
+## 12. Équipe (max 4, `TEAM_MAX`)
+
+- `startGame(cls)` : équipe = 1 membre ; `G.startCls` = classe de départ.
+- **Recrue** (`offerCompanion`, à chaque Fragment vaincu) : si équipe < 4 et qu'il reste une
+  classe **non possédée et ≠ classe de départ** → membre aléatoire parmi ces classes,
+  **niveau = niveau actif − 3** (min 1), arme `genWeapon(étage, cls)`, compétences auto :
+  `clamp(1 + floor((niveau−1)/3), 1, 7)` premières compétences de classe. Modale Recruter/Refuser.
+  Toutes classes possédées ou équipe pleine → simple message.
+- **XP individuels** : `gainXp` n'agit que sur `G.player` (le héros actif).
+- **Onglet 👥 Équipe** (touche **T**, bouton HUD) : liste des membres (classe/voie, niveau,
+  PV/mana/XP, arme, nb de compétences) ; boutons « ▶ Activer » (échange immédiat, la position
+  x/y/face est transférée au nouveau héros, chacun garde ses statuts), « ❌ Renvoyer »
+  (interdit si équipe réduite à 1 ; si l'actif est renvoyé, le membre 0 prend la tête),
+  « 🌟 Utiliser l'évolution en attente », « ✔ Fermer ».
+- **makePlayer(cls, niveau=1)** : stats de classe + croissance des niveaux (hpG/mpG par
+  niveau), PV/mana pleins, statuts à 0, `artifacts:[]`, arme null.
+
+## 13. Montée de niveau
+
+- `gainXp(n)` : `xpNext(lvl) = 45 + (lvl−1)×40`. Par niveau : `maxhp += hpG`,
+  `hp = min(maxhp, hp + 50 % maxhp)`, `maxmp += mpG`, `mp = min(maxmp, mp + 50 % maxmp)`,
+  `pendingLevels++`.
+- Modale de choix : **apprendre** une compétence non connue du pool (`skillPool`, 3 proposées
+  dans l'ordre) / **améliorer** une compétence (+25 % dégâts par rang, `MAXUP = 5`, soit +125 %
+  max) / si tout est max : **+15 PV max, +5 mana max**.
+- Les modales de niveau passent par la **file** (§26bis) : elles s'enchaînent après les
+  autres modales en attente.
+
+## 14. Armes
+
+`genWeapon(f, cls)` :
+```
+idx  = clamp(floor(f/42), 0, 5)                      → nom dans WEAPON_NAMES[cls][idx]
+flat = min(round(3 + f×0.42), round(25×(1+f×0.5)×0.45))   (plafond anti one-shot)
+pct  = min(round(25 + f×0.85), 160)
+épique 18 % : préfixe '✦ ', flat ×1,25, pct ×1,2
+spec = une des 5 WEAPON_SPECS (aléatoire uniforme)
+→ {name, flat, pct, epic, floor, spec, cls, lvl:1}
+```
+Noms par classe : mage Bâton de Chêne→Canne du Chaos ; tank Marteau Rouillé→Poing du Jugement ;
+épeiste Épée Usée→Mille-Lames ; archer Arc de Chasse→Arc du Chaos (6 paliers chacun).
+
+**Niveaux et fusion** (`MAXFUSE = 8`) : deux armes du sac de **même nom et même niveau** fusionnent
+en une arme de niveau +1 (`fuseWeapons`). Chaque niveau au-dessus de 1 multiplie flat et pct par
+`wLvlMult(w) = 1 + 0,2×(lvl−1)` (×2,4 au niveau 8). La fusion conserve la spécialité du premier
+exemplaire (le préfixe épique fait partie du nom : les épiques ne fusionnent qu'entre eux).
+
+**Spécialités d'arme** (une par arme, effets réels) :
+| id | nom | effet exact |
+|---|---|---|
+| vampirique | 🩸 Vampirique | +10 % des dégâts infligés soignés (tout dégât du héros actif) |
+| brulante | 🔥 Brûlante | attaques **au corps à corps** appliquent burn 2t à la cible |
+| lourde | ⚖️ Lourde | bonus d'attaque de base (flat) ×1,5 |
+| mystique | 🔮 Mystique | ×1,10 aux dégâts des compétences |
+| protectrice | 🛡️ Protectrice | ×0,9 aux dégâts subis |
+
+**Inventaire** : l'arme de fin d'étage (`offerWeapon`, à chaque descente) **rejoint le sac**
+(`G.bag.weapons`) avec deux choix : « ⚔ Équiper maintenant » (`equipWeapon` : l'arme actuelle
+retourne au sac) ou « 🎒 Ranger dans le sac ». Dans le labo, `chooseWeaponHero` propose les héros
+de la classe de l'arme (classe incompatible refusée), `unequipWeapon` range l'arme du héros actif.
+`weaponStatLine(w)` affiche `+att • +% sorts • NIV x/8 • spécialité` (utilisée par le HUD
+`weaponLine` et le labo). `weaponMult()`/`weaponFlat()` intègrent niveaux, spécialités et artefacts.
+
+## 15. Artefacts (2 emplacements par héros, `ARTIFACT_SLOTS`, niveaux 1-8)
+
+Drops : **~6 % par monstre tué, garanti sur les Fragments** (`dropArtifact`, id aléatoire
+uniforme parmi 8, poussé dans le sac comme `{id, lvl:1}`). Stockés dans `G.bag.artifacts`
+(objets `{id, lvl}`) ; équipés sur `p.artifacts` (mêmes objets).
+
+**Effet multiplié par le niveau** (`artifactEffect(a, lvl)`, `artifactLvl(p,id)` pour la lecture) :
+| id | nom | effet exact par niveau |
+|---|---|---|
+| coeur | ❤️ Cœur de Titan | +40×lvl PV max (à l'équipement : +40×lvl PV et max ; retiré au déséquipement) |
+| larme | 💙 Larme de Sorcier | +25×lvl mana max (idem) |
+| griffe | 🐾 Griffe Affûtée | +8×lvl attaque de base |
+| oeil | 👁️ Œil du Chaos | dégâts des compétences ×(1 + 0,20×lvl) |
+| coupe | 🗡️ Coupe-Sang | vole 12 %×lvl des dégâts infligés |
+| pierre | 🪨 Pierre d'Endurance | dégâts subis ×(1 − min(0,7 ; 0,15×lvl)) |
+| plume | 🪶 Plume de Célérité | +lvl mana par tour |
+| etoile | ⭐ Étoile du Matin | +lvl PV de régénération naturelle (tous les 3 tours) |
+
+**Fusion** (`fuseArtifacts`, dans le sac uniquement) : deux exemplaires de **même id et même
+niveau** (< `MAXFUSE=8`) → un exemplaire de niveau +1. Un objet équipé doit être retiré d'abord.
+Au niveau 8 l'effet vaut ×8 sa valeur de base.
+
+Les effets sont calculés en direct (`hasArtifact`/`artifactLvl`) — pas d'état dérivé. L'équipement
+se fait depuis le labo (§16) avec choix du héros ; le retrait remet l'artefact dans le sac.
+
+**Cumul du vol de vie** (dans `damageMonster`) : épeiste 15 % + coupe 12 %×lvl + arme vampirique 10 %.
+
+## 16. Ingrédients, potions, labo 🧪
+
+**Ingrédients** (drop ~35 % par kill, tirage pondéré `ING_WEIGHTS` — herbe 30, champi 22,
+larmeG 18, cendre 15, os 10, essence 5 ; les Fragments en lâchent toujours 1) :
+🌿 Herbe de Lumière · 🍄 Champignon des Ombres · ❄️ Larme de Glace · 🔥 Cendre Démoniaque ·
+🦴 Os Millénaire · ✨ Essence d'Étoile.
+
+**Recettes** (`RECIPES`) — effet appliqué au **héros actif** :
+| id | potion | ingrédients | effet |
+|---|---|---|---|
+| soin | 🧪 Potion de Soin | 2× herbe | +35 % PV max |
+| mana | 💙 Potion de Mana | 2× larmeG | +50 % mana max |
+| purifie | ✨ Élixir Purifiant | 1× herbe + 1× champi | retire poison/brûlure/malédiction + 10 % PV |
+| force | 💢 Philtre de Furie | 1× cendre + 1× os | +30 % dégâts (3t, statut rage) |
+| bouclier | 🛡️ Breuvage du Bastion | 1× os + 1× essence | −50 % dégâts subis (3t, statut def) |
+
+**Labo** (bouton HUD + touche **P**, `showLaboModal`) : une seule modale, dans l'ordre :
+1) arme du héros actif (+ bouton 🎒 Ranger), 2) armes du sac (+ ⚔ Équiper sur… choix du héros de
+la classe, + boutons ⚗ Fusionner par groupe même-nom/même-niveau), 3) artéfacts équipés du héros
+actif avec niveaux (+ boutons Retirer), 4) artéfacts du sac avec niveaux (+ Équiper sur… +
+⚗ Fusionner par groupe même-id/même-niveau), 5) inventaire d'ingrédients, 6) chaque recette avec
+ingrédients nécessaires/possédés et effet, boutons « ⚗️ Fabriquer » (refus si insuffisant) et
+« Boire » si en poche. **Fermeture par la croix ✖** : dernier bouton `{label:'✖', cls:'xclose'}`
+rendu en position absolue dans le coin supérieur droit de la modale (le wrapper de `showModal`
+doit transmettre `b.cls` aux boutons).
+
+## 17. Statuts du joueur & effets négatifs ennemis
+
+`p.statuses = {burn, curse, def, rage, dodge, poison, stun, slow}` (tours restants).
+
+| statut | effet | source / suppression |
+|---|---|---|
+| burn | 4 % PV max par tour | Dragons, arme… ; cleanse/purifie |
+| poison | 3 % PV max par tour | Liche (30 %) ; purifie |
+| curse | dégâts infligés ×0,75 | Démon (tous les 5 coups) ; cleanse/purifie |
+| def | dégâts subis ×0,5 | sorts/potions Bouclier |
+| rage | dégâts infligés ×1,3 | Cri de Guerre, Philtre de Furie |
+| dodge | esquive le prochain coup (consommé) | Riposte/Esquive |
+| stun | **le prochain tour est perdu** (toute action → endTurn) | Orc (25 % sur charge) |
+| slow | n'agit qu'un tour sur deux (tours impairs) | Roi Démon nova (25 %) |
+
+Ordre de réduction dans `hurtPlayer` : dodge (annule) → def ×0,5 → pierre ×(1−min(0,7 ; 0,15×lvl)) →
+protectrice ×0,9 → `max(1, round(dmg))`. PV ≤ 0 → `gameOver()`.
+
+## 18. Formules de combat du joueur
+
+```
+wLvlMult(w)  = 1 + 0,2×(lvl−1)                        (armes : ×2,4 au niveau 8)
+weaponMult() = (1 + pct×wLvlMult/100) × (arme mystique ? 1,10) × (artefact oeil ? 1+0,20×lvl)
+weaponFlat() = round(flat×wLvlMult) × (arme lourde ? 1,5)
+playerAtk()  = round((atk + niveau + weaponFlat + 8×lvl(griffe)) × (rage?1,3) × (curse?0,75))
+skillDmg(sk) = round((dmg + niveau×1,6) × (1 + 0,25×up) × weaponMult × (curse?0,75))
+dégâts sur monstre = max(1, round(montant × typeMult(type, nature))) [pierce : mult=1]
+```
+Corps à corps = marcher sur un monstre (`playerMelee`). Lancer un sort ou se déplacer
+déclenche `endTurn()`.
+
+## 19. Fin de tour (`endTurn`) — séquence exacte
+
+1. `turn++`
+2. Chaque monstre vivant joue (`monsterAct`) — interrompu si le joueur meurt.
+3. `tickMonsterStatuses` sur chaque monstre.
+4. Statuts joueur : brûlure (4 %), poison (3 %) — mort → `gameOver` ; décrément curse/def/rage/slow.
+5. Régén : +1 mana tous les 2 tours ; +1 PV tous les 3 tours (2 avec étoile) ;
+   +1 mana/tour si archer ; +1 mana/tour si plume.
+6. Recharges des compétences du héros actif (`cool--`).
+7. Anti-blocage (§11).
+8. `computeVisible` (rayon `VISR=9`, disque + LOS ; `explored` persiste).
+9. Boussole (tous les 3 tours) : flèche vers le monstre vivant le plus proche (rouge #ff8a80)
+   ou vers la sortie si portail ouvert (violet #ce93d8) ; `{dx, dy, dist, life:1.4}`, fondu
+   `life −= 0,006` par frame de rendu.
+10. `updateHUD` ; relance des modales de niveau en attente.
+
+## 20. Descente (`descend`)
+
+Marcher sur le portail ouvert → modale d'arme (`offerWeapon`) → à sa fermeture (crochet
+`G.afterModal`) : `floor++`, soin **+20 % PV max / +25 % mana max**, `spawnFloor`,
+message, **auto-sauvegarde**.
+
+## 21. Modales & file d'attente
+
+- `showModal(html, buttons)` : overlay + boutons `.btn` (label + `.sub`), fermeture →
+  `state='play'` puis `cb()`.
+- **Wrapper de fin de script** : après chaque `cb`, exécute `G.afterModal` (une fois),
+  appelle `pumpModals()` puis `queueLevelUp()`.
+- **File** (`G.modalQueue`) : `queueModal(html, buttons, tag)` pousse et affiche si possible ;
+  `queueLevelUp()` pousse `{tag:'level'}` (unique, ignoré si une modale est ouverte —
+  sera relancée par le wrapper). `pumpModals()` affiche la modale suivante si aucune
+  n'est ouverte (et vide la file si `dead`/`win`).
+- **Ordre au kill d'un Fragment** : recrue (si possible) → gainXp (niveaux en file) →
+  évolution (si `fragments % 2 === 0`). La file garantit l'enchaînement
+  niveau → recrue → évolution.
+- Menu principal (`showClassSelect`) : cartes des 4 classes (clic = `startGame`) + zone
+  sauvegarde : « 📂 Continuer » (si sauvegarde locale valide, aperçu du héros actif) et
+  « 📁 Charger depuis un fichier… » (input file caché, FileReader).
+
+## 22. Sauvegarde
+
+- `SAVE_KEY='royaumes-du-chaos-sauvegarde'`, `SAVE_V=4`, localStorage + téléchargement.
+- **Auto-sauvegarde** à chaque descente d'étage. Bouton 💾 : télécharge
+  `royaumes-du-chaos-etage-X-niv-Y.json` + copie localStorage.
+- Reprise au **début de l'étage** (étage régénéré, équipe restaurée à l'identique).
+
+**Format v4 (schéma exact)** :
+```json
+{ "v":4, "floor":N, "savedAt":ms,
+  "startCls":"mage", "fragments":N, "evoTokens":N, "activeIdx":N,
+  "team":[ { "cls":"mage", "level":N, "xp":N, "hp":N, "maxhp":N, "mp":N, "maxmp":N,
+             "skills":[{"id":"m1","up":N}, …], "weapon":{name,flat,pct,epic,floor,spec,cls,lvl}|null,
+             "evo":"mfeu"|null, "artifacts":[{"id":"griffe","lvl":N}, …] ≤2 } ],
+  "bag":{ "artifacts":[{"id":"plume","lvl":N}, …],
+          "weapons":[{name,flat,pct,epic,floor,spec,cls,lvl}, …],
+          "ing":{"herbe":N, …} },
+  "potions":{"soin":N, …} }
+```
+**Chargement** (`loadGame`) : v4 = équipe + sac complet. **v3** = équipe, artefacts du sac au
+format ids bruts et artéfacts de membres en ids → convertis en `{id, lvl:1}`, pas d'armes en sac ;
+**v2** (équipe, sans sac) et **v1** (héros solo dans `player`) = migrations automatiques.
+Armes sans `lvl` → 1, sans `cls` → classe du membre. Validation : membres avec classe connue,
+ids de compétences recherchés dans le pool (base + évolution), rangs bornés [0,5], PV bornés
+[1,max], étage borné [0,250], niveaux bornés [1,8], ids d'artefacts connus, ≤ 4 membres.
+Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
+
+## 23. Interface & raccourcis
+
+| entrée | action |
+|---|---|
+| ZQSD / WASD / Flèches | déplacement / attaque au contact |
+| 1-7 | compétence (cible auto la plus proche visible à portée) |
+| Espace | attendre un tour |
+| T | onglet 👥 Équipe |
+| P | labo 🧪 & potions |
+
+HUD haut-droite : nom/emoji du héros actif, étage (X/250), **compteur de monstres restants**
+(rouge, violet si boss, vert « ✓ aucun » si nettoyé), niveau + barre XP, barres PV/mana,
+arme avec spécialité, boutons 💾/👥/🧪, **ligne d'équipe** (emojis, actif en doré #ffd54f).
+Chaque slot de compétence : touche, nom, tag de type coloré, mana/recharge, dégâts + portée,
+rang d'amélioration (★), **spécialité ⚙ (+ voie)**. Journal bas-gauche (30 lignes).
+Aide bas-droite. Portail : cercle pulsé violet (🌀) ou gris (🔒).
+
+## 24. Rendu (`draw`)
+
+Fond #0b0b12 ; caméra centrée sur le héros actif (clamp aux bords) ; tuiles 26 px ;
+murs/sols deux tons (visible vs exploré-terni vs inconnu-noir) ; damier subtil ;
+portail pulsé (`sin(now/300)`) ; monstres = emoji + barre de PV + anneaux de statut ;
+joueur = emoji + anneaux def (bleu) / rage (orange) ; **boussole** : triangle orienté
+(atan2) à 1,15 tuile du héros + distance en cases, alpha = life ; textes flottants
+(dégâts, soins, événements, fondu). `requestAnimationFrame` en boucle.
+
+## 25. Équilibrage vérifié (simulations, bot par classe)
+
+- **Dieu du Chaos (étage 250, niveau ~280) : 10/10 pour les 4 classes** (PV restants 88-100 %,
+  34-57 tours). Fragment niv 100 : mage ~4-7/10, tank/épeiste 10/10.
+- Philosophie : montée de niveau **lente** (XP ×0,09/niveau de monstre, boss ×3,
+  `xpNext=45+40×(lvl−1)`) ; donjons denses ; boss Fragment = niveau actif + 2, ×2 PV ;
+  Dieu = niveau actif + 5, ×1,5 PV, atk ×0,06/niveau ; monstres volent/régénèrent peu
+  (drain liche ÷3, soins boss 2-5 %) ; le joueur compense avec équipe, artéfacts, potions.
+- Densité : 10-16 monstres (étages < 200), 8-12 (200-239), 6-10 (240-249).
+- **Aggro** : les monstres repèrent le joueur à **16 cases** avec ligne de vue (double du
+  rayon d'origine) et le pourchassent sans relâche. Les monstres ne peuvent **jamais
+  traverser les murs** (les pas diagonaux exigent les deux cases orthogonales libres).
+
+## 26. Guide de reconstruction pas à pas
+
+1. Squelette HTML/CSS (§2) : canvas + HUD + skillbar + log + help + overlay/modal + input file.
+2. Utilitaires + types + tables (§4, §5).
+3. `CLASSES`, `SKILLS`, `EVOLUTIONS`, `MONSTERS`, `floorPool`, armes, artefacts,
+   ingrédients, recettes (§6-§9, §14-§16) — recopier les données telles quelles.
+4. `G` + `genFloor` + `makeMonster` + `spawnFloor` + `computeVisible` + `makePlayer`
+   (§3, §10-§12) — jeu solo jouable : déplacement, bump-attaque, `endTurn`, portail.
+5. Combat complet : `damageMonster`, `killMonster`, `castSkill` (switch des effets, §7),
+   `hurtPlayer`, IA monstres (§9), statuts joueur (§17), formules (§18).
+6. HUD/skillbar/journal/boussole/rendu (§19, §23, §24) + `KEYMAP`.
+7. Modales + file (§21) + montée de niveau (§13) + arme de fin d'étage (§14).
+8. Équipe : recrues, onglet, évolution (§8, §12).
+9. Butin : drops, artefacts, labo, potions (§15, §16).
+10. Sauvegarde v3 + migrations + menu « Continuer/Charger » (§22).
+11. `gameOver`/`winGame` + wrapper showModal + câblages + démarrage.
+12. **Tester** (§27) après chaque étape : `node --check` + suites.
+
+## 27. Tests (harnais headless)
+
+Le `<script>` est extrait vers `/tmp/opencode/check.js` :
+`sed -n '/<script>/,/<\/script>/p' index.html | sed '1d;$d' > /tmp/opencode/check.js`
+puis `node --check` + exécution des suites. Le harnais DOM-stub commun : fabrique des
+éléments factices (`getElementById` mémoïsé, `innerHTML` → `_html`, `children`,
+`onclick`, getContext via Proxy no-op), stub `localStorage`, `requestAnimationFrame=()=>0`,
+`location.reload`, `Blob/URL/FileReader` factices, et charge le code avec
+`vm.runInThisContext(code.replace("'use strict';", ''))`. Les modales sont pilotées en
+simulant `el.onclick()` des boutons.
+
+| fichier | vérifie |
+|---|---|
+| `/tmp/opencode/paths.js` | chemins critiques : clavier, bump, murs, portail, respawn, victoire |
+| `/tmp/opencode/save.js` | sauvegarde/chargement, corrompus, auto-sauvegarde |
+| `/tmp/opencode/monsters2.js` | densité, verrouillage, boussole, nettoyage obligatoire, anti-blocage |
+| `/tmp/opencode/walls.js` | murs : pas de coupe de coin diagonale, invariant « jamais sur un mur », aggro à 16 cases (et pas à travers un mur) |
+| `/tmp/opencode/team.js` | archer, recrues, XP individuels, évolutions, onglet équipe, chaînes de modales |
+| `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, save v4 + migrations v3/v2 |
+| `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo, save v4 |
+| `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |
+| `/tmp/opencode/harness.js` | partie complète simulée (bot naïf) |
+
+**Convention** : régénérer `check.js` après CHAQUE modification d'`index.html` avant de
+relancer les suites (sinon on teste du code périmé).
+
+## 28. Historique des versions de sauvegarde
+
+- **v1** : héros solo (`player`), reprise début d'étage.
+- **v2** : équipe (`team`, `startCls`, `fragments`, `evoTokens`, `activeIdx`).
+- **v3** : + `bag` (artefacts en ids bruts/ingrédients), `potions`, `artifacts` par membre.
+- **v4** (actuelle) : artefacts et armes **avec niveaux** (`{id,lvl}` / champ `lvl` sur les armes),
+  + `bag.weapons` (inventaire d'armes). Les versions antérieures sont converties automatiquement
+  au chargement (artefacts → niveau 1, arme sans niveau → 1, sans classe → classe du porteur).
+
+---
+
+*Document généré le 16/12/2026 — reflète exactement `index.html` en l'état (jeu complet :
+4 classes, 32 évolutions, équipe de 4, artéfacts, potions, sauvegarde v3).*
