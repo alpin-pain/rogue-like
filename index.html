@@ -477,9 +477,9 @@ const EVOLUTIONS = {
         {id:'am3', name:'Poudre Noire',        type:'feu',     mana:20, range:3, dmg:17, effect:'aoe',     desc:'Explosion de poudre en zone.'}]},
     {id:'sniper',   name:'Sniper',             emoji:'🎯', bhp:0,  bmp:0,  batk:3, desc:"Un tir, une mort. Portée d'élite (7 cases) et vision accrue.",
       skills:[
-        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:7, dmg:32, effect:'pierce',  desc:'Portée d\'élite (7 cases), ignore les résistances — vous reste calé 1 tour.'},
-        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:7, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV (7 cases) — vous reste calé 1 tour.'},
-        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:5, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup — vous reste calé 1 tour.'}]},
+        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:7, dmg:32, effect:'pierce',  desc:'Portée d\'élite (7 cases), ignore les résistances — toute l\'équipe reste calée 1 tour.'},
+        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:7, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV (7 cases) — toute l\'équipe reste calée 1 tour.'},
+        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:5, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup — toute l\'équipe reste calée 1 tour.'}]},
     {id:'cowboy',   name:'Cowboy',             emoji:'🤠', bhp:10, bmp:0,  batk:2, desc:'Démons, j\'arrive.',
       skills:[
         {id:'ac1', name:'Tir Rapide',          type:'normal',  mana:18, range:2, dmg:12, effect:'multi3',  desc:'Trois balles en rafale, de près.'},
@@ -1755,14 +1755,19 @@ function castSkill(i){
   G.mana-=d.mana;
   sk.cool=d.cd||0;
   log(`✦ ${d.name} ! (${d.mana} mana)`, TYPE_INFO[d.type].color);
-  /* 🎯 TIR LOURD DU SNIPER : le tireur se cale (bipied, respiration…) — il ne
-     pourra pas se déplacer au tour suivant. anchor=2 survit au endTurn du tir
-     (2→1), bloque le tour suivant puis retombe à 0 (1→0). Sorts et attaques
-     restent possibles : seul le déplacement est verrouillé. */
+  /* 🎯 TIR LOURD DU SNIPER : l'équipe ENTIERE se met à couvert pendant que le
+     tireur se cale — personne ne peut se déplacer au tour suivant (le Sniper
+     en personne, mais aussi les réservistes : gelés s'ils prennent la tête).
+     anchor=2 survit au endTurn du tir (2→1), bloque le tour suivant puis
+     retombe à 0 (1→0). Sorts et attaques restent possibles : seul le
+     déplacement est verrouillé. */
   if(p.evo==='sniper' && EVOLUTIONS[p.cls].find(x=>x.id==='sniper').skills.some(s=>s.id===d.id)){
-    p.statuses.anchor=2;
+    let calés=0;
+    for(const mate of G.team){
+      if(mate.hp>0){ mate.statuses.anchor=2; calés++; }
+    }
     floatText(p.x,p.y,'🎯 CALÉ','#b0bec5');
-    log('🎯 Position de tir : le Sniper s\'est calé — déplacement impossible au prochain tour.','#8d8d99');
+    log(`🎯 Position de tir : le Sniper s'est calé et l'équipe se met à couvert (${calés} héros figés) — déplacement impossible pour tous au prochain tour.`,'#8d8d99');
   }
 
   switch(d.effect){

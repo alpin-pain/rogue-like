@@ -300,12 +300,14 @@ mousq 🎺 Mousquetaire (10/0/1) · sniper 🎯 (0/0/3) · cowboy 🤠 (10/0/2).
 - sniper : asn1 Tir Perforant (normal,22,7,32,pierce) · asn2 Visée Parfaite (normal,20,7,24,execute) · asn3 Camouflage (air,10,5,12,dodge)
 - cowboy : ac1 Tir Rapide (normal,18,2,12,multi3) · ac2 Lasso (terre,12,2,12,root) · ac3 Coup de Revolver (noire,18,3,22,execute)
 
-**🎯 Position de tir (Sniper)** : `castSkill` pose `p.statuses.anchor=2` quand le héros actif est
-un Sniper et que la compétence appartient à la voie (`EVOLUTIONS[cls]` id `sniper`). Le `endTurn`
-du tir la fait passer à 1 : **au tour suivant, `tryMove` refuse tout déplacement sans consommer
-le tour** (sorts, attaque de base et attente autorisés) ; le `endTurn` du tour calé la ramène à 0.
-Re-tirer pendant le calage la ré-arme (tourelle). Elle décrémente aussi en réserve (§19) et est
-purgée par la résurrection.
+**🎯 Position de tir (Sniper)** : `castSkill` pose `anchor=2` sur **tous les membres vivants**
+de l'équipe quand le héros actif est un Sniper et que la compétence appartient à la voie
+(`EVOLUTIONS[cls]` id `sniper`) — le tireur se cale et l'équipe se met à couvert (les 💀 KO sont
+épargnés). Le `endTurn` du tir fait passer le statut à 1 : **au tour suivant, `tryMove` refuse
+tout déplacement — pour le Sniper comme pour un réserviste promu — sans consommer le tour**
+(sorts, attaque de base et attente autorisés) ; le `endTurn` du tour calé le ramène à 0.
+Re-tirer pendant le calage le ré-arme (tourelle). Il décrémente aussi en réserve (§19) et est
+purgé par la résurrection.
 
 ## 9. Monstres
 
@@ -755,7 +757,7 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/helpui.js` | **lots 12-13** : panneaux repliables — aide (❓, 0→260 px) et journal (📜, 0→170 px, messages accumulés replié), préférences localStorage restaurées, affichage en partie |
 | `/tmp/opencode/ranges.js` | **lot 14** : portées Sniper (compétences 7/7/5, base 7, vision 12) et Cowboy (2/2/3, base 3), autres classes intactes, tir réel à 7 cases, rechargement d'une sauvegarde avec compétences déjà débloquées (définitions relues) |
 | `/tmp/opencode/evochange.js` | **lot 15** : changement d'évolution unique (bonus échangés, compétences remplacées à rangs ★ conservés, verrou définitif, bouton onglet Équipe, persistance evoChanged, héros non évolué exclu, flux evoTokens intact) |
-| `/tmp/opencode/sniperlock.js` | **lot 16** : position de tir du Sniper (anchor : posée par les 3 tirs, survit au endTurn du tir, bloque le déplacement sans consommer le tour, sorts/attente autorisés, chaîne des tirs, cowboy après changement de voie exempt, décrément en réserve) |
+| `/tmp/opencode/sniperlock.js` | **lots 16 et 18** : position de tir du Sniper (anchor posée par les 3 tirs sur TOUTE l'équipe — tireur + réservistes vivants, KO épargnés — survit au endTurn du tir, bloque le déplacement du tireur comme d'un réserviste promu sans consommer le tour, sorts/attente autorisés, chaîne des tirs, cowboy après changement de voie exempt, décrément en réserve) |
 | `/tmp/opencode/teamfreeze.js` | **lot 17** : nova du Roi Démon engourdit toute l'équipe (actif + réservistes à slow 2, KO épargnés, gel opérationnel pour un réserviste qui prend la tête, disparition après 2 tours) |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |

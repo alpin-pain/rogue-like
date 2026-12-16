@@ -40,8 +40,9 @@ d'une partie à l'autre ; le journal continue d'enregistrer les messages même r
 - 🏹 **Archer** — flèches jusqu'à 5 cases, esquive ; *passif : +1 mana par tour*. Mana 50.
   - 🎯 **Sniper** (évolution) — tireur d'élite : **toutes ses attaques à 7 cases** (Camouflage : 5)
     et **vision accrue** (12 cases au lieu de 9). **Position de tir** : chaque compétence de la
-    voie Sniper le cale — **déplacement impossible au tour suivant** (sorts, attaques et attente
-    restent possibles ; enchaîner les tirs le maintient en position, comme une tourelle).
+    voie Sniper cale **toute l'équipe** — le tireur se cale et ses coéquipiers se mettent à
+    couvert : **personne ne peut se déplacer au tour suivant** (sorts, attaques et attente
+    restent possibles ; enchaîner les tirs maintient tout le monde en position, KO épargnés).
   - 🤠 **Cowboy** (évolution) — combat rapproché : **toutes ses attaques à 2 cases** (Coup de
     Revolver : 3), attaque de base réduite à 3 cases.
 
