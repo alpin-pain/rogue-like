@@ -85,6 +85,9 @@ const G = {
   pendingLevels:0, floats:[], keys:{},
   arrow:null,                     // boussole : {dx, dy, dist, life, color}
   afterModal:null,                // crochet : fonction lancée après fermeture de modale
+  mana:0, manaMax:0,              // 💙 réservoir de mana PARTAGÉ par toute l'équipe
+  minions:[],                     // ☠ sbires du Nécromancien : {name, emoji, x, y, hp, maxhp, atk, ttl}
+  lastSlain:null,                 // dépouille du dernier ennemi vaincu : {name, emoji, mL, maxhp, atk} (60 %)
 };
 ```
 
@@ -208,10 +211,34 @@ puis sa **voie** (définitive, une seule évolution par héros). Un bouton « Pl
 le jeton, réutilisable depuis l'onglet 👥 Équipe.
 
 **Effet** (`applyEvolution`) : bonus permanents `bhp` PV max / `bmp` mana max / `batk` attaque ;
-nom et emoji du héros deviennent ceux de la voie ; les **3 compétences exclusives** de la voie
-s'ajoutent au pool apprenable (`skillPool` = `SKILLS[cls]` + compétences de la voie).
+nom et emoji du héros deviennent ceux de la voie ; les compétences exclusives de la voie
+(2-4 selon la voie) s'ajoutent au pool apprenable (`skillPool` = `SKILLS[cls]` + compétences
+de la voie). `bmp` accroît aussi le réservoir commun (§12) et y verse son montant de mana.
 
-Structure : `EVOLUTIONS[cls]` = liste de `{id, name, emoji, bhp, bmp, batk, desc, skills:[3 defs]}`.
+Structure : `EVOLUTIONS[cls]` = liste de `{id, name, emoji, bhp, bmp, batk, desc, skills:[defs]}`.
+
+**✨ Affinités élémentaires** (`EVO_ELEM` : id de voie → élément ; `ELEM_PREY` : cycle proie ;
+`heroElem(m)` ; `elemBonus(m, nature, type)` = 1 ou 1,25) : les voies élémentaires donnent
+**+25 % de dégâts** — Lumière et Esprit contre la nature Ténèbres, Vent contre Terre, Eau
+contre Feu ; Feu/Terre/Ténèbres (pas de proie dans le bestiaire) ont une **maîtrise** : +25 %
+quand ils attaquent avec leur propre élément. Héros non évolué : aucun bonus. Le multiplicateur
+s'applique dans `damageMonster` **après** `typeMult`, jamais aux sbires.
+
+**☠ Nécromancien — Levée des Morts** (`mn4`, 4e compétence exclusive, mana 24, recharge 6,
+effect `'raise'`) : ressuscite le **dernier ennemi vaincu** (`G.lastSlain`, snapshot à chaque
+kill hors chaosgod : 60 % de ses PV max et attaque) sur une case libre orthogonale adjacente
+au héros. **2 sbires max**, durée **15 tours**, perdus au changement d'étage, non sauvegardés.
+`canRaise()` est vérifié AVANT la dépense de mana (refus : 2 sbires / aucune dépouille /
+aucune place). Comportement des sbires :
+- `actMinion` (en tête de `endTurn`) : attaque le monstre adjacent le plus blessé, sinon
+  avance (`minionStep`, pas diagonaux soumis à la règle des deux cases libres) vers le
+  monstre vivant le plus proche ; ttl décrémenté après action (fin → `removeMinion`).
+- `monsterAct` : un monstre **non adjacent au joueur** mais adjacent à un sbire le frappe
+  (`atk × 0,8`) et peut l'abattre (`removeMinion('vaincu')`).
+- `isWalkable` exclut les sbires (joueur et monstres ne marchent pas dessus).
+- Les dégâts des sbires (`srcName` passé à `damageMonster`) ne profitent d'**aucune** affinité
+  ni du vol de vie de l'arme ; les kills rapportent l'XP au héros actif.
+- Rendu (§24) : emoji + halo violet pulsé, barre de vie violette, compteur de tours restants.
 
 **Mage (10 voies)** : necro ☠️ Nécromancien (15/10/0) · soigneur 💛 Soigneur (20/15/0) ·
 buffer 🌟 Maître des Auras (10/20/0) · lourd 🗿 Mage Lourd (40/5/2) · mfeu 🔥 (0/10/0) ·
@@ -311,11 +338,20 @@ noire/feu/esprit/terre. Mêlée : attaque noire. Sinon approche.
 
 ## 10. Génération d'étage (`genFloor`)
 
-Grille 50×50 remplie de murs (1). **Marche d'ivrogne 4-directions** depuis (25,25) :
-direction aléatoire parmi N/S/E/O, position bornée à [1,48], creuse la case ; jusqu'à
-**1080 cases creusées** ou 80 000 pas (4 directions ⇒ connexité garantie). BFS des distances
-depuis le départ ; **sortie = case praticable la plus lointaine**. Retour
-`{grid, start:(25,25), exit, dist}`.
+Grille 50×50 remplie de murs (1). Trois passes (connexité garantie : on ne fait qu'ouvrir) :
+1. **Marche d'ivrogne 4-directions** depuis (25,25) : direction aléatoire parmi N/S/E/O,
+   position bornée à [1,48], creuse la case ; jusqu'à **1200 cases creusées** ou 80 000 pas.
+2. **Salles ouvertes** : 30 rectangles (largeur 4-8, hauteur 3-7, bords clampés à [1,48])
+   creusés autour de cases praticables tirées au hasard → moins de murs, quasi plus de
+   renfoncements clos.
+3. **Érosion des murs** : tout mur intérieur adjacent à du sol sur ≥ 3 côtés disparaît ;
+   adjacent sur 2 côtés → effritement à 45 % → parois minces, vastes cavernes (~57 % de sol).
+
+BFS des distances depuis le départ **sur la carte finale** ; **sortie aléatoire** : tirée parmi
+les cases praticables à **distance BFS ≥ 18** du départ (n'importe quelle direction — plus
+forcément « en bas ») ; repli sur la case la plus lointaine si aucune ne convient. Retour
+`{grid, start:(25,25), exit, dist}`. `camX/camY` (caméra du rendu) sont des variables globales
+mises à jour dans `draw` (utilisées aussi par le clic gauche et la transparence de la barre).
 
 ## 11. Peuplement (`spawnFloor`)
 
@@ -346,22 +382,32 @@ scellé : message « Encore N monstres à vaincre ».
   `clamp(1 + floor((niveau−1)/3), 1, 7)` premières compétences de classe. Modale Recruter/Refuser.
   Toutes classes possédées ou équipe pleine → simple message.
 - **XP individuels** : `gainXp` n'agit que sur `G.player` (le héros actif).
+- **💙 Mana partagé** : `G.mana`/`G.manaMax` forment un **réservoir unique pour l'équipe**.
+  `manaMaxOf()` = somme des `maxmp` des membres (capacité) ; `syncMana()` la recalcule et
+  plafonne le pool. Sources d'accroissement : niveaux (`maxmp += mpG` + versement de 50 %),
+  évolutions (`bmp`), Larme de Sorcier (+25×lvl en équipant, −25 en retirant), recrues
+  (apportent leur `mp` initial). Renvoi d'un membre → `syncMana()` (capacité recalculée, pool
+  plafonné). Tous les coûts/régénérations/potions/descentes agissent sur le réservoir commun ;
+  `p.mp`/`p.maxmp` ne servent plus qu'à contribuer à la capacité (et en sauvegarde).
+- **Changement de héros actif** : onglet 👥 Équipe **ou clic sur les icônes d'équipe** du HUD
+  (`teamLine`, reconstruite par `updateHUD` : `<span>` par membre, actif en doré sans onclick,
+  les autres cliquables → `setActive(i)`, refusé hors état 'play'). `setActive` transfère la
+  position x/y/face au nouveau héros, puis `computeVisible()` + `updateHUD()`.
 - **Onglet 👥 Équipe** (touche **T**, bouton HUD) : liste des membres (classe/voie, niveau,
-  PV/mana/XP, arme, nb de compétences) ; boutons « ▶ Activer » (échange immédiat, la position
-  x/y/face est transférée au nouveau héros, chacun garde ses statuts), « ❌ Renvoyer »
-  (interdit si équipe réduite à 1 ; si l'actif est renvoyé, le membre 0 prend la tête),
-  « 🌟 Utiliser l'évolution en attente », « ✔ Fermer ».
+  PV/mana du **réservoir commun**, XP, arme, nb de compétences) ; boutons « ▶ Activer »
+  (échange immédiat), « ❌ Renvoyer » (interdit si équipe réduite à 1 ; si l'actif est renvoyé,
+  le membre 0 prend la tête), « 🌟 Utiliser l'évolution en attente », « ✔ Fermer ».
 - **makePlayer(cls, niveau=1)** : stats de classe + croissance des niveaux (hpG/mpG par
   niveau), PV/mana pleins, statuts à 0, `artifacts:[]`, arme null.
 
 ## 13. Montée de niveau
 
 - `gainXp(n)` : `xpNext(lvl) = 45 + (lvl−1)×40`. Par niveau : `maxhp += hpG`,
-  `hp = min(maxhp, hp + 50 % maxhp)`, `maxmp += mpG`, `mp = min(maxmp, mp + 50 % maxmp)`,
-  `pendingLevels++`.
+  `hp = min(maxhp, hp + 50 % maxhp)`, `maxmp += mpG` (→ `syncMana()`, la capacité du réservoir
+  commun grandit et y verse `round(maxmp×0,5)`), `pendingLevels++`.
 - Modale de choix : **apprendre** une compétence non connue du pool (`skillPool`, 3 proposées
   dans l'ordre) / **améliorer** une compétence (+25 % dégâts par rang, `MAXUP = 5`, soit +125 %
-  max) / si tout est max : **+15 PV max, +5 mana max**.
+  max) / si tout est max : **+15 PV max, +5 mana max** (aussi versés au réservoir commun).
 - Les modales de niveau passent par la **file** (§26bis) : elles s'enchaînent après les
   autres modales en attente.
 
@@ -397,7 +443,8 @@ exemplaire (le préfixe épique fait partie du nom : les épiques ne fusionnent 
 (`G.bag.weapons`) avec deux choix : « ⚔ Équiper maintenant » (`equipWeapon` : l'arme actuelle
 retourne au sac) ou « 🎒 Ranger dans le sac ». Dans le labo, `chooseWeaponHero` propose les héros
 de la classe de l'arme (classe incompatible refusée), `unequipWeapon` range l'arme du héros actif.
-`weaponStatLine(w)` affiche `+att • +% sorts • NIV x/8 • spécialité` (utilisée par le HUD
+`weaponStatLine(w)` affiche `+att • +% sorts • NIV x/8 • spécialité` — le **niveau est
+toujours visible**, même au niveau 1 (utilisée par le HUD
 `weaponLine` et le labo). `weaponMult()`/`weaponFlat()` intègrent niveaux, spécialités et artefacts.
 
 ## 15. Artefacts (2 emplacements par héros, `ARTIFACT_SLOTS`, niveaux 1-8)
@@ -438,7 +485,7 @@ larmeG 18, cendre 15, os 10, essence 5 ; les Fragments en lâchent toujours 1) :
 | id | potion | ingrédients | effet |
 |---|---|---|---|
 | soin | 🧪 Potion de Soin | 2× herbe | +35 % PV max |
-| mana | 💙 Potion de Mana | 2× larmeG | +50 % mana max |
+| mana | 💙 Potion de Mana | 2× larmeG | +50 % du réservoir commun (capacité) |
 | purifie | ✨ Élixir Purifiant | 1× herbe + 1× champi | retire poison/brûlure/malédiction + 10 % PV |
 | force | 💢 Philtre de Furie | 1× cendre + 1× os | +30 % dégâts (3t, statut rage) |
 | bouclier | 🛡️ Breuvage du Bastion | 1× os + 1× essence | −50 % dégâts subis (3t, statut def) |
@@ -447,11 +494,15 @@ larmeG 18, cendre 15, os 10, essence 5 ; les Fragments en lâchent toujours 1) :
 1) arme du héros actif (+ bouton 🎒 Ranger), 2) armes du sac (+ ⚔ Équiper sur… choix du héros de
 la classe, + boutons ⚗ Fusionner par groupe même-nom/même-niveau), 3) artéfacts équipés du héros
 actif avec niveaux (+ boutons Retirer), 4) artéfacts du sac avec niveaux (+ Équiper sur… +
-⚗ Fusionner par groupe même-id/même-niveau), 5) inventaire d'ingrédients, 6) chaque recette avec
-ingrédients nécessaires/possédés et effet, boutons « ⚗️ Fabriquer » (refus si insuffisant) et
-« Boire » si en poche. **Fermeture par la croix ✖** : dernier bouton `{label:'✖', cls:'xclose'}`
-rendu en position absolue dans le coin supérieur droit de la modale (le wrapper de `showModal`
-doit transmettre `b.cls` aux boutons).
+⚗ Fusionner par groupe même-id/même-niveau), 5) inventaire d'ingrédients, 6) section potions :
+**chaque recette est un bloc HTML (`raw`) immédiatement suivi de ses boutons** — ingrédients
+requis + « vous en avez N » + effet, bouton « ⚗️ Fabriquer » (refus si insuffisant) et
+« Boire (N en poche) ». **Fermeture par la croix ✖** : bouton `{label:'✖', cls:'xclose'}` rendu
+EN PREMIER dans la modale (via `insertBefore(modal.firstChild)`), `position:sticky ; top:-10px ;
+margin-left:auto` — elle **reste visible en haut à droite quand la modale défile**. `showModal`
+partitionne les boutons (`cls==='xclose'` → premier, les autres à la suite) et supporte les
+blocs intercalés `{raw:'<div>…</div>'}` (div sans onclick) ; le wrapper de fin de script doit
+transmettre `b.cls` et `b.raw`.
 
 ## 17. Statuts du joueur & effets négatifs ennemis
 
@@ -481,30 +532,40 @@ playerAtk()  = round((atk + niveau + weaponFlat + 8×lvl(griffe)) × (rage?1,3) 
 skillDmg(sk) = round((dmg + niveau×1,6) × (1 + 0,25×up) × weaponMult × (curse?0,75))
 dégâts sur monstre = max(1, round(montant × typeMult(type, nature))) [pierce : mult=1]
 ```
-Corps à corps = marcher sur un monstre (`playerMelee`). Lancer un sort ou se déplacer
+Corps à corps = marcher sur un monstre (`playerMelee`). **Attaque de base au clic gauche**
+(`handleCanvasClick` sur le canvas) : clic sur un monstre **visible** avec LOS, à portée
+`RANGE_CAP[cls]` (mage/archer 5, épeiste 3, tank 2) → `playerMelee` (dégâts = `playerAtk()`,
+**0 mana**, tour consommé, regard tourné vers la cible) ; hors de portée/invisible → refus
+sans consommer le tour. L'arme 🔥 Brûlante n'enflamme la cible qu'**au contact** (cheb ≤ 1).
+Lancer un sort ou se déplacer
 déclenche `endTurn()`.
 
 ## 19. Fin de tour (`endTurn`) — séquence exacte
 
 1. `turn++`
-2. Chaque monstre vivant joue (`monsterAct`) — interrompu si le joueur meurt.
-3. `tickMonsterStatuses` sur chaque monstre.
-4. Statuts joueur : brûlure (4 %), poison (3 %) — mort → `gameOver` ; décrément curse/def/rage/slow.
-5. Régén : +1 mana tous les 2 tours ; +1 PV tous les 3 tours (2 avec étoile) ;
-   +1 mana/tour si archer ; +1 mana/tour si plume.
-6. Recharges des compétences du héros actif (`cool--`).
-7. Anti-blocage (§11).
-8. `computeVisible` (rayon `VISR=9`, disque + LOS ; `explored` persiste).
-9. Boussole (tous les 3 tours) : flèche vers le monstre vivant le plus proche (rouge #ff8a80)
+2. **Sbires** (Nécromancien) : chaque sbire vivant joue (`actMinion`) ; puis ttl−1
+   (≤0 → dissolution) et morts au combat → `removeMinion`.
+3. Chaque monstre vivant joue (`monsterAct` : peut frapper un sbire adjacent si le joueur
+   n'est pas à portée) — interrompu si le joueur meurt.
+4. `tickMonsterStatuses` sur chaque monstre.
+5. Statuts joueur : brûlure (4 %), poison (3 %) — mort → `gameOver` ; décrément curse/def/rage/slow.
+6. Régén (`syncMana()` d'abord) : +1 mana du **réservoir commun** tous les 2 tours ;
+   +1 PV tous les 3 tours (2 avec étoile) ; +1 mana/tour si le héros actif est archer ;
+   +1 mana/tour si plume.
+7. Recharges des compétences du héros actif (`cool--`).
+8. Anti-blocage (§11).
+9. `computeVisible` (rayon `VISR=9`, disque + LOS ; `explored` persiste).
+10. Boussole (tous les 3 tours) : flèche vers le monstre vivant le plus proche (rouge #ff8a80)
    ou vers la sortie si portail ouvert (violet #ce93d8) ; `{dx, dy, dist, life:1.4}`, fondu
    `life −= 0,006` par frame de rendu.
-10. `updateHUD` ; relance des modales de niveau en attente.
+11. `updateHUD` ; relance des modales de niveau en attente.
 
 ## 20. Descente (`descend`)
 
 Marcher sur le portail ouvert → modale d'arme (`offerWeapon`) → à sa fermeture (crochet
-`G.afterModal`) : `floor++`, soin **+20 % PV max / +25 % mana max**, `spawnFloor`,
-message, **auto-sauvegarde**.
+`G.afterModal`) : `floor++`, soin **+20 % PV max / +25 % du réservoir de mana commun**
+(`syncMana()` puis plafond), **les sbires restent à l'étage quitté** (`spawnFloor` vide
+`G.minions`), `spawnFloor`, message, **auto-sauvegarde**.
 
 ## 21. Modales & file d'attente
 
@@ -525,15 +586,15 @@ message, **auto-sauvegarde**.
 
 ## 22. Sauvegarde
 
-- `SAVE_KEY='royaumes-du-chaos-sauvegarde'`, `SAVE_V=4`, localStorage + téléchargement.
+- `SAVE_KEY='royaumes-du-chaos-sauvegarde'`, `SAVE_V=5`, localStorage + téléchargement.
 - **Auto-sauvegarde** à chaque descente d'étage. Bouton 💾 : télécharge
   `royaumes-du-chaos-etage-X-niv-Y.json` + copie localStorage.
 - Reprise au **début de l'étage** (étage régénéré, équipe restaurée à l'identique).
 
-**Format v4 (schéma exact)** :
+**Format v5 (schéma exact)** :
 ```json
-{ "v":4, "floor":N, "savedAt":ms,
-  "startCls":"mage", "fragments":N, "evoTokens":N, "activeIdx":N,
+{ "v":5, "floor":N, "savedAt":ms,
+  "startCls":"mage", "fragments":N, "evoTokens":N, "activeIdx":N, "mana":N,
   "team":[ { "cls":"mage", "level":N, "xp":N, "hp":N, "maxhp":N, "mp":N, "maxmp":N,
              "skills":[{"id":"m1","up":N}, …], "weapon":{name,flat,pct,epic,floor,spec,cls,lvl}|null,
              "evo":"mfeu"|null, "artifacts":[{"id":"griffe","lvl":N}, …] ≤2 } ],
@@ -542,7 +603,10 @@ message, **auto-sauvegarde**.
           "ing":{"herbe":N, …} },
   "potions":{"soin":N, …} }
 ```
-**Chargement** (`loadGame`) : v4 = équipe + sac complet. **v3** = équipe, artefacts du sac au
+`mana` = niveau courant du **réservoir commun**. **Chargement** (`loadGame`) : v5 = équipe +
+sac complet + réservoir. **v4** = idem v3/v4 mais sans champ `mana` → le réservoir est
+initialisé à la **somme des `mp` individuels** des membres (chacun avait alors son propre
+mana). **v3** = équipe, artefacts du sac au
 format ids bruts et artéfacts de membres en ids → convertis en `{id, lvl:1}`, pas d'armes en sac ;
 **v2** (équipe, sans sac) et **v1** (héros solo dans `player`) = migrations automatiques.
 Armes sans `lvl` → 1, sans `cls` → classe du membre. Validation : membres avec classe connue,
@@ -555,14 +619,17 @@ Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
 | entrée | action |
 |---|---|
 | ZQSD / WASD / Flèches | déplacement / attaque au contact |
+| **clic gauche (canvas)** | attaque de base 0 mana sur le monstre cliqué (portée de la classe) |
 | 1-7 | compétence (cible auto la plus proche visible à portée) |
 | Espace | attendre un tour |
 | T | onglet 👥 Équipe |
+| souris | **icônes d'équipe** (HUD, sous 🧪) : changer de héros actif |
 | P | labo 🧪 & potions |
 
 HUD haut-droite : nom/emoji du héros actif, étage (X/250), **compteur de monstres restants**
-(rouge, violet si boss, vert « ✓ aucun » si nettoyé), niveau + barre XP, barres PV/mana,
-arme avec spécialité, boutons 💾/👥/🧪, **ligne d'équipe** (emojis, actif en doré #ffd54f).
+(rouge, violet si boss, vert « ✓ aucun » si nettoyé), niveau + barre XP, barres PV/mana
+(**mana du réservoir commun de l'équipe**, libellé « équipe »), arme avec spécialité,
+boutons 💾/👥/🧪, **ligne d'équipe** (emojis cliquables, actif en doré #ffd54f).
 Chaque slot de compétence : touche, nom, tag de type coloré, mana/recharge, dégâts + portée,
 rang d'amélioration (★), **spécialité ⚙ (+ voie)**. Journal bas-gauche (30 lignes).
 Aide bas-droite. Portail : cercle pulsé violet (🌀) ou gris (🔒).
@@ -572,9 +639,14 @@ Aide bas-droite. Portail : cercle pulsé violet (🌀) ou gris (🔒).
 Fond #0b0b12 ; caméra centrée sur le héros actif (clamp aux bords) ; tuiles 26 px ;
 murs/sols deux tons (visible vs exploré-terni vs inconnu-noir) ; damier subtil ;
 portail pulsé (`sin(now/300)`) ; monstres = emoji + barre de PV + anneaux de statut ;
+**sbires du Nécromancien** = emoji + halo violet pulsé (`rgba(186,104,200,…)`), barre de vie
+violet #ba68c8, compteur de tours restants `Nt` ;
 joueur = emoji + anneaux def (bleu) / rage (orange) ; **boussole** : triangle orienté
 (atan2) à 1,15 tuile du héros + distance en cases, alpha = life ; textes flottants
-(dégâts, soins, événements, fondu). `requestAnimationFrame` en boucle.
+(dégâts, soins, événements, fondu). `requestAnimationFrame` en boucle. En fin de `draw` :
+`updateSkillbarAlpha()` — la **barre de sorts devient semi-transparente (opacité 0,4)** quand un
+monstre visible ou le portail exploré est dessiné sous son rectangle (fixed, centré, bas 10px ;
+transition CSS 0,2 s), sinon opacité 1 (et hors état 'play').
 
 ## 25. Équilibrage vérifié (simulations, bot par classe)
 
@@ -613,7 +685,9 @@ Le `<script>` est extrait vers `/tmp/opencode/check.js` :
 `sed -n '/<script>/,/<\/script>/p' index.html | sed '1d;$d' > /tmp/opencode/check.js`
 puis `node --check` + exécution des suites. Le harnais DOM-stub commun : fabrique des
 éléments factices (`getElementById` mémoïsé, `innerHTML` → `_html`, `children`,
-`onclick`, getContext via Proxy no-op), stub `localStorage`, `requestAnimationFrame=()=>0`,
+`onclick`, **`insertBefore(el, ref)`** (insertion à l'index de `ref`, sinon push — la
+croix ✖ est désormais le PREMIER enfant de la modale), getContext via Proxy no-op), stub
+`localStorage`, `requestAnimationFrame=()=>0`,
 `location.reload`, `Blob/URL/FileReader` factices, et charge le code avec
 `vm.runInThisContext(code.replace("'use strict';", ''))`. Les modales sont pilotées en
 simulant `el.onclick()` des boutons.
@@ -625,8 +699,10 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/monsters2.js` | densité, verrouillage, boussole, nettoyage obligatoire, anti-blocage |
 | `/tmp/opencode/walls.js` | murs : pas de coupe de coin diagonale, invariant « jamais sur un mur », aggro à 16 cases (et pas à travers un mur) |
 | `/tmp/opencode/team.js` | archer, recrues, XP individuels, évolutions, onglet équipe, chaînes de modales |
-| `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, save v4 + migrations v3/v2 |
-| `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo, save v4 |
+| `/tmp/opencode/pool.js` | **lot 8** : réservoir de mana partagé (somme, sorts, recrues, niveaux, larme, potion, descente, renvoi), icônes d'équipe cliquables, Levée des Morts (2 sbires max, ttl 15, monstres vs sbires, perte à la descente), affinités élémentaires (cycle + maîtrise) |
+| `/tmp/opencode/lot9.js` | **lot 9** : niveau d'arme toujours visible (`NIV x/8`), cartes ouvertes (≥ 55 % de sol, tout reachable), portail aléatoire (≥ 18 cases, moitiés mixtes), attaque de base au clic gauche (portées par classe, 0 mana, brûlante au contact seulement), transparence de la barre de sorts |
+| `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
+| `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |
 | `/tmp/opencode/harness.js` | partie complète simulée (bot naïf) |
 
@@ -638,11 +714,15 @@ relancer les suites (sinon on teste du code périmé).
 - **v1** : héros solo (`player`), reprise début d'étage.
 - **v2** : équipe (`team`, `startCls`, `fragments`, `evoTokens`, `activeIdx`).
 - **v3** : + `bag` (artefacts en ids bruts/ingrédients), `potions`, `artifacts` par membre.
-- **v4** (actuelle) : artefacts et armes **avec niveaux** (`{id,lvl}` / champ `lvl` sur les armes),
+- **v4** : artefacts et armes **avec niveaux** (`{id,lvl}` / champ `lvl` sur les armes),
   + `bag.weapons` (inventaire d'armes). Les versions antérieures sont converties automatiquement
   au chargement (artefacts → niveau 1, arme sans niveau → 1, sans classe → classe du porteur).
+- **v5** (actuelle) : + champ **`mana`** (niveau courant du réservoir commun de l'équipe).
+  Les sauvegardes v4 et moins n'en ont pas → le réservoir est reconstruit comme la somme des
+  `mp` individuels des membres.
 
 ---
 
 *Document généré le 16/12/2026 — reflète exactement `index.html` en l'état (jeu complet :
-4 classes, 32 évolutions, équipe de 4, artéfacts, potions, sauvegarde v3).*
+4 classes, 32 évolutions, équipe de 4 au mana partagé, sbires du Nécromancien, affinités
+élémentaires, attaque de base au clic gauche, artéfacts, potions, sauvegarde v5).*

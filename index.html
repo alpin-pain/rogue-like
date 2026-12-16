@@ -55,6 +55,7 @@
   #skillbar {
     position:fixed; bottom:10px; left:50%; transform:translateX(-50%);
     display:flex; gap:6px; z-index:10;
+    transition:opacity .2s;   /* semi-transparente si un monstre/portail est dessous */
   }
   .slot {
     width:120px; background:rgba(20,16,28,.9); border:2px solid #6b5b3e; border-radius:6px;
@@ -104,11 +105,13 @@
   }
   .btn:hover { border-color:#ffd54f; background:#332a4a; transform:translateX(4px); }
   .btn .sub { display:block; font-size:11px; color:#9a9aaf; margin-top:2px; }
-  /* croix de fermeture (labo) : coin supérieur droit de la modale */
+  /* croix de fermeture (labo) : coin supérieur droit de la modale,
+     rendue en premier → reste visible quand la modale est défilée (sticky) */
   .btn.xclose {
-    position:absolute; top:10px; right:12px; width:38px; min-width:38px; margin:0;
-    padding:5px 0; text-align:center; font-size:17px; line-height:1.2;
-    border-color:#7a3b45; color:#ef9a9a;
+    position:sticky; top:-10px; z-index:5;
+    width:40px; min-width:40px; margin:-16px -18px 6px auto;
+    padding:6px 0; text-align:center; font-size:18px; line-height:1.2;
+    border-color:#7a3b45; color:#ef9a9a; background:#241d33;
   }
   .btn.xclose:hover { border-color:#ef5350; background:#33202a; transform:none; }
   .classes { display:flex; gap:14px; flex-wrap:wrap; }
@@ -148,10 +151,11 @@
 <div id="log"></div>
 <div id="help" style="display:none">
   <b>ZQSD / WASD / Flèches</b> : se déplacer & frapper<br>
-  <b>1-7</b> : compétences &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
+  <b>1-7</b> : compétences &nbsp;•&nbsp; <b>clic gauche sur un monstre</b> : attaque de base (0 mana, portée de la classe) &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
   <b>🡒 flèche rouge</b> (tous les 3 tours) : monstre le plus proche<br>
   <b>T / bouton 👥</b> : équipe — héros actif, recrues, évolutions<br>
-  <b>P / bouton 🧪</b> : armes, artéfacts, fusions + potions<br>
+  <b>icônes d'équipe</b> (sous 🧪) : changer de héros actif • 💙 mana partagé par toute l'équipe<br>
+  <b>P / bouton 🧪</b> : armes, artéfacts, fusions + potions (fermeture par la croix ✖)<br>
   tuez <b>tous</b> les monstres pour ouvrir le <b>portail violet</b>
 </div>
 
@@ -206,6 +210,27 @@ const CHART = {
   normal :{},
 };
 const typeMult = (atk,nat) => (CHART[atk] && CHART[atk][nat]) || 1;
+
+/* ---------- Affinités des évolutions élémentaires (cycle + maîtrise) ----------
+   Lumière & Esprit → +25% contre les Ténèbres ; Vent → +25% contre la Terre
+   (gobelins/orcs) ; Eau → +25% contre le Feu (dragons). Feu, Terre et Ténèbres,
+   dont la « proie » n'existe pas dans le bestiaire, reçoivent la MAÎTRISE :
+   +25% quand ils attaquent avec leur propre élément. */
+const EVO_ELEM = {
+  mfeu:'feu', mvent:'air', mterre:'terre', mlum:'lumiere', mtenebres:'noire', mesprit:'esprit',
+  tfeu:'feu',  teau:'eau',  tvent:'air',   tlum:'lumiere', ttenebres:'noire', tesprit:'esprit',
+  efeu:'feu',  eeau:'eau',  event:'air',   elum:'lumiere', etenebres:'noire', eesprit:'esprit',
+  afeu:'feu',  aeau:'eau',  avent:'air',   aterre:'terre', alum:'lumiere',    atenebres:'noire', aesprit:'esprit',
+};
+const ELEM_PREY = { lumiere:'noire', esprit:'noire', air:'terre', eau:'feu' };
+const ELEM_LABEL = { feu:'Feu', air:'Vent', terre:'Terre', eau:'Eau', lumiere:'Lumière', noire:'Ténèbres', esprit:'Esprits' };
+const heroElem = p => (p && p.evo)? (EVO_ELEM[p.evo]||null) : null;
+function elemBonus(p, nat, atkType){
+  const el=heroElem(p); if(!el) return 1;
+  if(ELEM_PREY[el]===nat) return 1.25;                    // avantage du cycle
+  if(!ELEM_PREY[el] && atkType===el) return 1.25;         // maîtrise (feu, terre, ténèbres)
+  return 1;
+}
 
 /* ---------- Classes ---------- */
 const CLASSES = {
@@ -268,7 +293,8 @@ const EVOLUTIONS = {
       skills:[
         {id:'mn1', name:'Drain d\'Essence',    type:'noire',   mana:14, range:3, dmg:20, effect:'drain',   desc:'Vole 50% des dégâts en PV.'},
         {id:'mn2', name:'Nova d\'Âmes',        type:'noire',   mana:20, range:3, dmg:15, effect:'aoe',     desc:'Explosion d\'âmes en zone.'},
-        {id:'mn3', name:'Verdict du Tombeau',  type:'noire',   mana:22, range:3, dmg:26, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+        {id:'mn3', name:'Verdict du Tombeau',  type:'noire',   mana:22, range:3, dmg:26, effect:'execute', desc:'x2 si la cible est sous 30% PV.'},
+        {id:'mn4', name:'Levée des Morts',     type:'noire',   mana:24, range:0, dmg:0,  effect:'raise',   cd:6, desc:'Ressuscite le dernier ennemi vaincu : il combat pour vous (2 sbires max, 15 tours).'}]},
     {id:'soigneur', name:'Soigneur',           emoji:'💛', bhp:20, bmp:15, batk:0, desc:'Garde-fou de l\'équipe.',
       skills:[
         {id:'ms1', name:'Source de Vie',       type:'lumiere', mana:14, range:0, dmg:35, effect:'heal',    desc:'Restaure 35% des PV max.'},
@@ -489,7 +515,7 @@ function wLvlMult(w){ return w? 1 + 0.2*((w.lvl||1)-1) : 1; }
 function lvlTag(l){ return `(niv ${l||1}/${MAXFUSE})`; }
 function weaponStatLine(w){
   const lm=wLvlMult(w), ws=weaponSpecOf(w);
-  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts${(w.lvl||1)>1? ' • NIV '+(w.lvl||1)+'/'+MAXFUSE:''} • ${ws? ws.emoji+' '+ws.name:''}`;
+  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts • NIV ${w.lvl||1}/${MAXFUSE} • ${ws? ws.emoji+' '+ws.name:''}`;
 }
 
 /* ---------- Spécialités d'armes (une par arme générée) ---------- */
@@ -559,6 +585,8 @@ const G = {
   state:'menu', floor:0, turn:0,
   player:null, team:[], startCls:null,       // équipe (max 4) + classe de départ
   fragments:0, evoTokens:0,                  // Fragments vaincus / évolutions en attente
+  mana:0, manaMax:0,                         // MANA PARTAGÉ : un seul réservoir pour toute l'équipe
+  minions:[], lastSlain:null,                // sbires du Nécromancien + dernière dépouille animable
   modalQueue:[],                             // modales en attente (niveau, recrue, évolution…)
   bag:{artifacts:[], weapons:[], ing:{}},   // butin : artefacts + armes non équipés + ingrédients
   potions:{},                                // potions fabriquées (id → quantité)
@@ -580,15 +608,35 @@ function genFloor(){
   const grid = Array.from({length:SIZE},()=>Array(SIZE).fill(1)); // 1=mur
   let x=25,y=25, carved=1, steps=0;
   grid[25][25]=0;
-  while(carved<1080 && steps<80000){
+  while(carved<1200 && steps<80000){
     steps++;
     // uniquement 4 directions : garantit la connexité de toutes les cases creusées
     const d=choice([[1,0],[-1,0],[0,1],[0,-1]]);
     x=clamp(x+d[0],1,SIZE-2); y=clamp(y+d[1],1,SIZE-2);
     if(grid[y][x]===1){ grid[y][x]=0; carved++; }
   }
+  /* SALLES OUVERTES : des rectangles sont creusés autour de cases praticables
+     (moins de murs, presque plus de renfoncements clos) — la connexité est
+     préservée car on ne fait qu'ouvrir des murs */
+  const floors=[];
+  for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++) if(grid[yy][xx]===0) floors.push({x:xx,y:yy});
+  for(let r=0;r<30 && floors.length;r++){
+    const c=floors[rnd(floors.length)];
+    const w=ri(4,8), h=ri(3,7);
+    const xA=clamp(c.x-((w/2)|0),1,SIZE-2), xB=clamp(c.x+((w/2)|0),1,SIZE-2);
+    const yA=clamp(c.y-((h/2)|0),1,SIZE-2), yB=clamp(c.y+((h/2)|0),1,SIZE-2);
+    for(let yy=yA;yy<=yB;yy++)for(let xx=xA;xx<=xB;xx++) grid[yy][xx]=0;
+  }
+  /* ÉROSION : les murs cernés de sol sur 3-4 côtés disparaissent, ceux cernés
+     sur 2 côtés s'effritent souvent → parois minces, vastes cavernes */
+  for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+    if(grid[yy][xx]!==1) continue;
+    const n=(grid[yy][xx+1]===0?1:0)+(grid[yy][xx-1]===0?1:0)
+           +(grid[yy+1][xx]===0?1:0)+(grid[yy-1][xx]===0?1:0);
+    if(n>=3 || (n===2 && Math.random()<0.45)) grid[yy][xx]=0;
+  }
   const start={x:25,y:25};
-  // BFS distances depuis le départ
+  // BFS distances depuis le départ (sur la carte finale)
   const dist=Array.from({length:SIZE},()=>Array(SIZE).fill(-1));
   dist[start.y][start.x]=0;
   const q=[start];
@@ -601,10 +649,20 @@ function genFloor(){
       }
     }
   }
-  // sortie = case praticable la plus éloignée
-  let exit={x:start.x,y:start.y}, best=-1;
+  /* PORTAIL ALÉATOIRE : n'importe quelle direction (plus forcément « en bas »),
+     tiré parmi les cases praticables à AU MOINS 18 cases du départ ;
+     repli sur la case la plus éloignée si aucune ne convient */
+  const far=[];
   for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
-    if(grid[yy][xx]===0 && dist[yy][xx]>best){ best=dist[yy][xx]; exit={x:xx,y:yy}; }
+    if(grid[yy][xx]===0 && dist[yy][xx]>=18) far.push({x:xx,y:yy});
+  }
+  let exit;
+  if(far.length){ exit=choice(far); }
+  else{
+    exit={x:start.x,y:start.y}; let best=-1;
+    for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+      if(grid[yy][xx]===0 && dist[yy][xx]>best){ best=dist[yy][xx]; exit={x:xx,y:yy}; }
+    }
   }
   return {grid, start, exit, dist};
 }
@@ -630,6 +688,7 @@ function spawnFloor(){
   G.map=gen.grid; G.exit=gen.exit; G.explored=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
   p.x=gen.start.x; p.y=gen.start.y; p.face=[1,0];
   G.monsters=[];
+  G.minions=[];          // les sbires du Nécromancien ne suivent pas au changement d'étage
   G.exitLocked=false;
 
   /* Bande de monstres d'un SEUL type (1 monstre max par case) — plus dense
@@ -731,14 +790,29 @@ function applyEvolution(p, evoDef){
   p.evo=evoDef.id;
   p.name=evoDef.name; p.emoji=evoDef.emoji;
   p.maxhp+=evoDef.bhp; p.hp=Math.min(p.maxhp, p.hp+evoDef.bhp);
-  p.maxmp+=evoDef.bmp; p.mp=Math.min(p.maxmp, p.mp+evoDef.bmp);
+  p.maxmp+=evoDef.bmp; syncMana(); G.mana=Math.min(G.manaMax, G.mana+evoDef.bmp);
   p.atk+=evoDef.batk;
   log(`🌟 ${CLASSES[p.cls].name} a évolué en ${evoDef.emoji} ${evoDef.name} ! (+${evoDef.bhp} PV max, +${evoDef.bmp} mana max, +${evoDef.batk} att) Ses compétences s'ajoutent au pool.`, '#ffd54f');
+  const el=heroElem(p);
+  if(el){
+    const prey=ELEM_PREY[el];
+    log(`✨ Affinité ${ELEM_LABEL[el]} : ${prey? `+25% de dégâts contre les ennemis ${ELEM_LABEL[prey]}.` : `+25% de dégâts quand il attaque en ${ELEM_LABEL[el]} (maîtrise).`}`,'#ffd54f');
+  }
 }
 const xpNext = lvl => 45 + (lvl-1)*40;
 
 function hasArtifact(p,id){ return p.artifacts && p.artifacts.some(a=>a.id===id); }
 function artifactLvl(p,id){ const a=(p.artifacts||[]).find(x=>x.id===id); return a? (a.lvl||1):0; }
+/* ---------- Mana partagé : un seul réservoir pour toute l'équipe ----------
+   La capacité du réservoir = somme des réserves de mana max des membres
+   (elle grandit avec les niveaux, évolutions, Larmes…). Tous les héros lancent
+   leurs sorts depuis ce pool commun. */
+function manaMaxOf(){ return G.team.reduce((s,m)=>s+(m.maxmp||0),0); }
+function syncMana(){
+  G.manaMax=manaMaxOf();
+  if(!(G.mana>=0)) G.mana=0;
+  if(G.mana>G.manaMax) G.mana=G.manaMax;
+}
 function weaponMult(){
   const p=G.player;
   let m = 1 + (p.weapon? (p.weapon.pct*wLvlMult(p.weapon))/100 : 0);
@@ -803,20 +877,28 @@ function updateHUD(){
     mtxt.style.color='#9ccc65';
   }
   $('hpTxt').textContent=Math.max(0,p.hp)+'/'+p.maxhp;
-  $('mpTxt').textContent=p.mp+'/'+p.maxmp;
+  $('mpTxt').textContent=G.mana+'/'+G.manaMax;
   $('hudXpTxt').textContent='XP '+p.xp+'/'+xpNext(p.level);
   $('xpFill').style.width=Math.min(100,p.xp/xpNext(p.level)*100)+'%';
   $('hpFill').style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';
-  $('mpFill').style.width=clamp(p.mp/p.maxmp*100,0,100)+'%';
+  $('mpFill').style.width=clamp(G.manaMax>0? G.mana/G.manaMax*100:0,0,100)+'%';
   $('hpBarTxt').textContent='PV '+Math.max(0,p.hp)+'/'+p.maxhp;
-  $('mpBarTxt').textContent='Mana '+p.mp+'/'+p.maxmp;
+  $('mpBarTxt').textContent='Mana (équipe) '+G.mana+'/'+G.manaMax;
   $('weaponLine').textContent=p.weapon
     ? '🗡 '+p.weapon.name+' ('+weaponStatLine(p.weapon)+')'
     : 'Mains nues';
+  /* icônes d'équipe sous les boutons : cliquer sur un héros le rend actif */
   const tl=$('teamLine'), ai=G.team.indexOf(p);
-  tl.innerHTML=G.team.map((m,i)=> i===ai
-    ? `<b style="color:#ffd54f" title="${m.name} (actif)">${m.emoji}</b>`
-    : `<span style="opacity:.55" title="${m.name}">${m.emoji}</span>`).join(' ');
+  tl.innerHTML='';
+  G.team.forEach((m,i)=>{
+    const s=document.createElement('span');
+    s.textContent=m.emoji;
+    s.title=m.name+(i===ai? ' (héros actif)':' — cliquez pour prendre la tête de l\'équipe');
+    s.style.cssText='font-size:24px; margin-right:8px; cursor:'+(i===ai?'default':'pointer')+';'
+      +' opacity:'+(i===ai?1:.55)+';'+(i===ai? ' color:#ffd54f;':'');
+    if(i!==ai) s.onclick=()=>{ if(G.state==='play') setActive(i); };
+    tl.appendChild(s);
+  });
   tl.style.color=G.evoTokens>0? '#ffd54f':'';
   renderSkillbar();
 }
@@ -829,7 +911,7 @@ function renderSkillbar(){
   bar.innerHTML='';
   p.skills.forEach((sk,i)=>{
     const s=document.createElement('div');
-    const dis = (p.mp<sk.def.mana || sk.cool>0) ? 'disabled':'';
+    const dis = (G.mana<sk.def.mana || sk.cool>0) ? 'disabled':'';
     s.className='slot '+dis;
     s.innerHTML=`<span class="key">${i+1}</span> <span class="sname">${sk.def.name}</span>
       <div class="stype">${typeTag(sk.def.type)}</div>
@@ -849,11 +931,25 @@ let modalOpen=false;
 function showModal(html, buttons){
   modalOpen=true; G.state='modal';
   modal.innerHTML=html;
-  buttons.forEach(b=>{
+  const mkBtn=b=>{
     const el=document.createElement('button');
     el.className='btn'+(b.cls? ' '+b.cls:''); el.innerHTML=b.label;
     el.onclick=()=>{ overlay.style.display='none'; modalOpen=false; G.state='play'; b.cb&&b.cb(); updateHUD(); };
-    modal.appendChild(el);
+    return el;
+  };
+  /* la croix de fermeture (cls 'xclose') est rendue EN PREMIER : sticky en haut
+     à droite, elle reste visible même quand la modale est défilée */
+  buttons.filter(b=>b.cls==='xclose').forEach(b=>{
+    modal.insertBefore(mkBtn(b), modal.firstChild);
+  });
+  buttons.filter(b=>b.cls!=='xclose').forEach(b=>{
+    if(b.raw){ // bloc de contenu brut : permet d'intercaler du HTML et des boutons
+      const d=document.createElement('div');
+      d.innerHTML=b.raw;
+      modal.appendChild(d);
+      return;
+    }
+    modal.appendChild(mkBtn(b));
   });
   overlay.style.display='flex';
 }
@@ -910,10 +1006,10 @@ function showClassSelect(){
   zone.className='loadzone';
   const local=readLocalSave();
   const localOk=local && (
-    ((local.v===2 || local.v===3 || local.v===SAVE_V) && Array.isArray(local.team) && local.team.length && CLASSES[local.team[0].cls])
+    ((local.v>=2 && local.v<=SAVE_V) && Array.isArray(local.team) && local.team.length && CLASSES[local.team[0].cls])
     || ((local.v===1 || local.v===2) && local.player && CLASSES[local.player.cls]));
   if(localOk){
-    const first=(local.v===2 || local.v===3 || local.v===SAVE_V)? local.team[local.activeIdx||0] : local.player;
+    const first=local.v>=2? local.team[local.activeIdx||0] : local.player;
     const c=CLASSES[first.cls];
     const extra=local.v>=2 && Array.isArray(local.team) && local.team.length>1? ` + ${local.team.length-1} compagnon${local.team.length>2?'s':''}` : '';
     const b=document.createElement('button');
@@ -941,9 +1037,9 @@ function gainXp(n){
     p.xp-=xpNext(p.level);
     p.level++;
     p.maxhp+=p.hpG; p.hp=Math.min(p.maxhp, p.hp+Math.round(p.maxhp*0.5));
-    p.maxmp+=p.mpG; p.mp=Math.min(p.maxmp, p.mp+Math.round(p.maxmp*0.5));
+    p.maxmp+=p.mpG; syncMana(); G.mana=Math.min(G.manaMax, G.mana+Math.round(p.maxmp*0.5));
     G.pendingLevels++;
-    log(`🌟 NIVEAU ${p.level} ! +${p.hpG} PV max, +${p.mpG} mana max.`, '#ffd54f');
+    log(`🌟 NIVEAU ${p.level} ! +${p.hpG} PV max, +${p.mpG} mana max (réservoir de l'équipe).`, '#ffd54f');
   }
   queueLevelUp();
 }
@@ -975,7 +1071,7 @@ function openLevelUp(){
   });
   if(unlearned.length===0 && upgradable.length===0){
     buttons.push({label:`💪 Entraînement physique <span class="sub">+15 PV max et +5 mana max en permanence</span>`,
-      cb:()=>{ p.maxhp+=15; p.hp+=15; p.maxmp+=5; p.mp+=5; log('💪 +15 PV max, +5 mana max.', '#9ccc65'); afterLevelChoice(); }});
+      cb:()=>{ p.maxhp+=15; p.hp+=15; p.maxmp+=5; syncMana(); G.mana=Math.min(G.manaMax, G.mana+5); log('💪 +15 PV max, +5 mana max (réservoir de l\'équipe).', '#9ccc65'); afterLevelChoice(); }});
   }
   showModal(html, buttons);
 }
@@ -1023,11 +1119,13 @@ function offerCompanion(){
     <p>${c.desc}</p>
     <p style="color:#8d8d99">Il rejoint votre équipe avec ${nu.skills.length} compétence${nu.skills.length>1?'s':''}
     et l'arme « ${nu.weapon.name} ». Il gagnera ses propres XP uniquement lorsqu'il sera <b>le héros actif</b>
-    (onglet 👥 Équipe pour l'échanger à tout moment).</p>`,
+    (icônes d'équipe sous le Labo, ou onglet 👥 Équipe, pour l'échanger à tout moment).
+    Son mana (${nu.mp}) rejoint le <b>réservoir commun</b> de l'équipe.</p>`,
     [
       {label:`✅ Recruter ${c.emoji} ${c.name}`, cb:()=>{
         G.team.push(nu);
-        log(`🤝 ${c.emoji} ${c.name} (niveau ${lvl}) rejoint l'équipe ! (${G.team.length}/${TEAM_MAX})`,'#ffd54f');
+        G.mana+=nu.mp; syncMana();
+        log(`🤝 ${c.emoji} ${c.name} (niveau ${lvl}) rejoint l'équipe ! (${G.team.length}/${TEAM_MAX}) — son mana (${nu.mp}) s'ajoute au réservoir commun (${G.mana}/${G.manaMax}).`,'#ffd54f');
       }},
       {label:'🛑 Refuser — continuer seul', cb:()=>{ log('Le survivant s\'éloigne dans les ténèbres…','#8d8d99'); }},
     ], 'companion');
@@ -1043,7 +1141,7 @@ function queueEvolution(){
     return;
   }
   const buttons=candidates.map(m=>({
-    label:`${m.emoji} ${m.name} — ${CLASSES[m.cls].name} niveau ${m.level}<span class="sub">${m.hp}/${m.maxhp} PV • ${m.mp}/${m.maxmp} mana • ${m.skills.length} compétences</span>`,
+    label:`${m.emoji} ${m.name} — ${CLASSES[m.cls].name} niveau ${m.level}<span class="sub">${m.hp}/${m.maxhp} PV • ${m.skills.length} compétences</span>`,
     cb:()=>chooseEvolutionFor(m),
   }));
   buttons.push({label:'⏳ Plus tard <span class="sub">l\'évolution restera disponible dans l\'onglet 👥 Équipe</span>',
@@ -1070,13 +1168,15 @@ function showTeamModal(){
   if(G.state!=='play' || modalOpen || G.modalQueue.length) return;
   let html=`<h1>👥 Équipe (${G.team.length}/${TEAM_MAX})</h1>
     <p>Le <b>héros actif</b> se déplace, combat et gagne les XP. Échangez quand vous le souhaitez —
-    chaque héros conserve son niveau, ses XP, ses compétences et son arme.</p>`;
+    chaque héros conserve son niveau, ses XP, ses compétences et son arme.
+    💙 <b>Mana partagé</b> : ${G.mana}/${G.manaMax} — un seul réservoir pour toute l'équipe
+    (sa capacité est la somme des réserves de chacun).</p>`;
   const buttons=[];
   G.team.forEach((m,i)=>{
     const actif=m===G.player;
     html+=`<p style="${actif?'color:#ffd54f':'color:#cfc7b0'}">${actif?'▶ ':''}${m.emoji} <b>${m.name}</b>
       ${m.evo? '<i style="color:#ce93d8">('+CLASSES[m.cls].name+' évolué)</i>':'('+CLASSES[m.cls].name+')'}
-      — niveau ${m.level} • ${m.hp}/${m.maxhp} PV • ${m.mp}/${m.maxmp} mana • XP ${m.xp}/${xpNext(m.level)}
+      — niveau ${m.level} • ${m.hp}/${m.maxhp} PV • réservoir mana +${m.maxmp} • XP ${m.xp}/${xpNext(m.level)}
       ${m.weapon? ' • 🗡 '+m.weapon.name:''} • ${m.skills.length} comp.</p>`;
     if(!actif){
       buttons.push({label:`▶ Activer ${m.emoji} ${m.name} <span class="sub">prend la tête de l'équipe et gagne les XP</span>`,
@@ -1104,6 +1204,7 @@ function setActive(i){
   G.player=nu;
   log(`🔀 ${nu.emoji} ${nu.name} prend la tête de l'équipe !`,'#ffd54f');
   computeVisible();
+  updateHUD(); // rafraîchit HUD, barre de sorts et icônes (clic sur une icône d'équipe)
 }
 function dismissMember(i){
   const m=G.team[i];
@@ -1117,6 +1218,7 @@ function dismissMember(i){
     computeVisible();
   }
   log(`👋 ${m.emoji} ${m.name} quitte l'équipe et s'en retourne au royaume.`, '#8d8d99');
+  syncMana(); // son départ réduit la capacité du réservoir commun
 }
 
 /* =========================================================================
@@ -1178,15 +1280,16 @@ function showLaboModal(){
           cb:()=>{ fuseArtifacts(id, L); showLaboModal(); }});
     }
   }
-  /* --- recettes de potions --- */
+  /* --- recettes de potions : la recette et ses boutons sont côte à côte --- */
   html+=`<h3>🧪 Potions — recettes</h3>
     <p style="color:#b0a890">Ingrédients : ${Object.keys(INGREDIENTS).map(k=>`${INGREDIENTS[k].emoji} ${G.bag.ing[k]||0}`).join(' • ')}</p>`;
   RECIPES.forEach(r=>{
-    const need=Object.keys(r.ing).map(k=>`${r.ing[k]}× ${INGREDIENTS[k].emoji} ${INGREDIENTS[k].name}`).join(', ');
+    const need=Object.keys(r.ing).map(k=>`${r.ing[k]}× ${INGREDIENTS[k].emoji} ${INGREDIENTS[k].name} (vous en avez ${G.bag.ing[k]||0})`).join(', ');
     const can=Object.keys(r.ing).every(k=>(G.bag.ing[k]||0)>=r.ing[k]);
     const owned=G.potions[r.id]||0;
-    html+=`<p>${r.emoji} <b>${r.name}</b>${owned? ` — <span style="color:#9ccc65">en poche : ${owned}</span>`:''} — ${r.desc}<br>
-      <span style="color:#8d8d99">Ingrédients nécessaires : ${need}${can?'':' — ⚠ insuffisants'}</span></p>`;
+    /* bloc brut : la recette reste collée à ses boutons Fabriquer / Boire */
+    buttons.push({raw:`<p>${r.emoji} <b>${r.name}</b>${owned? ` — <span style="color:#9ccc65">en poche : ${owned}</span>`:''} — ${r.desc}<br>
+      <span style="color:#8d8d99">Ingrédients : ${need}${can?'':' — ⚠ insuffisants'}</span></p>`});
     buttons.push({label:`⚗️ Fabriquer ${r.emoji} ${r.name}`, cb:()=>{ craftPotion(r.id); showLaboModal(); }});
     if(owned>0) buttons.push({label:`Boire ${r.emoji} ${r.name} (${owned} en poche)`, cb:()=>{ usePotion(r.id); }});
   });
@@ -1249,7 +1352,7 @@ function equipArtifact(i, art){
   m.artifacts.push({id:art.id, lvl:art.lvl||1});
   const a=ARTIFACTS.find(x=>x.id===art.id), L=art.lvl||1;
   if(art.id==='coeur'){ m.maxhp+=40*L; m.hp+=40*L; }
-  if(art.id==='larme'){ m.maxmp+=25*L; m.mp+=25*L; }
+  if(art.id==='larme'){ m.maxmp+=25*L; syncMana(); G.mana=Math.min(G.manaMax, G.mana+25*L); }
   log(`🔷 ${m.name} équipe ${a.emoji} ${a.name} ${lvlTag(L)} ! (${artifactEffect(a,L)})`,'#ffd54f');
   updateHUD();
 }
@@ -1261,7 +1364,7 @@ function unequipArtifact(i, art){
   G.bag.artifacts.push({id:art.id, lvl:art.lvl||1});
   const L=art.lvl||1;
   if(art.id==='coeur'){ m.maxhp=Math.max(1,m.maxhp-40*L); m.hp=Math.min(m.hp,m.maxhp); }
-  if(art.id==='larme'){ m.maxmp=Math.max(1,m.maxmp-25*L); m.mp=Math.min(m.mp,m.maxmp); }
+  if(art.id==='larme'){ m.maxmp=Math.max(1,m.maxmp-25*L); syncMana(); }
   const a=ARTIFACTS.find(x=>x.id===art.id);
   log(`🔷 ${m.name} retire ${a.emoji} ${a.name} ${lvlTag(L)} (retour au sac).`,'#8d8d99');
   updateHUD();
@@ -1289,7 +1392,7 @@ function usePotion(id){
   G.potions[id]--;
   switch(id){
     case 'soin':    healPlayer(Math.round(p.maxhp*0.35)); break;
-    case 'mana':    { const g=Math.min(p.maxmp-p.mp, Math.round(p.maxmp*0.5)); p.mp+=g; log('💙 Potion de Mana : +'+g+' mana.','#4fc3f7'); break; }
+    case 'mana':    { syncMana(); const g=Math.min(G.manaMax-G.mana, Math.round(G.manaMax*0.5)); G.mana+=g; log('💙 Potion de Mana : +'+g+' mana au réservoir de l\'équipe.','#4fc3f7'); break; }
     case 'purifie': p.statuses.poison=0; p.statuses.burn=0; p.statuses.curse=0; healPlayer(Math.round(p.maxhp*0.10)); log('✨ Élixir Purifiant : poison, brûlure et malédiction levés.','#ffd54f'); break;
     case 'force':   p.statuses.rage=3; log('💢 Philtre de Furie : +30% dégâts (3t).','#ff8a65'); break;
     case 'bouclier':p.statuses.def=3; log('🛡 Breuvage du Bastion : -50% dégâts subis (3t).','#90caf9'); break;
@@ -1318,20 +1421,23 @@ function dropArtifact(m){
   log(`🎁 BUTIN RARE : ${a.emoji} ${a.name} — ${a.desc}. Cumulez deux exemplaires identiques pour les FUSIONNER dans le 🧪 Labo !`,'#ffd54f');
   floatText(m.x,m.y,'⭐','#ffd54f');
 }
-function damageMonster(m, amount, type, ignoreType){
+function damageMonster(m, amount, type, ignoreType, srcName){
   if(m.statuses.shield>0){
     const absorbed=Math.min(m.statuses.shield,amount);
     m.statuses.shield-=absorbed; amount-=absorbed;
     if(absorbed>0) floatText(m.x,m.y,'🛡 -'+absorbed,'#90caf9');
   }
   if(amount<=0) return 0;
-  let mult = ignoreType?1:typeMult(type, m.def.nat);
+  /* affinité élémentaire du héros (évolution) : cycle Lumière/Esprit> Ténèbres,
+     Vent>Terre, Eau>Feu ; maîtrise pour Feu/Terre/Ténèbres — pas pour les sbires */
+  const eb=srcName? 1 : elemBonus(G.player, m.def.nat, type);
+  let mult = (ignoreType?1:typeMult(type, m.def.nat))*eb;
   const final=Math.max(1, Math.round(amount*mult));
   m.hp-=final;
   m.active=true;
   floatText(m.x,m.y,'-'+final, mult>1?'#ffd54f':(mult<1?'#78909c':'#ff8a80'));
   /* vol de vie : passif épeiste (15%), artefact Coupe-Sang (12%), arme Vampirique (10%) */
-  if(G.player && G.player.hp>0){
+  if(!srcName && G.player && G.player.hp>0){
     let steal=0;
     if(G.player.cls==='epeiste') steal+=0.15;
     if(hasArtifact(G.player,'coupe')) steal+=0.12*artifactLvl(G.player,'coupe');
@@ -1339,8 +1445,13 @@ function damageMonster(m, amount, type, ignoreType){
     if(steal>0) healSilent(Math.round(final*steal));
   }
   const ti=TYPE_INFO[type];
-  if(mult>1) log(`${ti.name} : c'est super efficace sur ${m.name} ! (${final} dgts)`, '#ffd54f');
+  if(eb>1){
+    const el=heroElem(G.player);
+    log(`✨ Affinité ${ELEM_LABEL[el]} : vos dégâts sont renforcés sur ${m.name} ! (${final} dgts)`, '#ffd54f');
+  }
+  else if(mult>1) log(`${ti.name} : c'est super efficace sur ${m.name} ! (${final} dgts)`, '#ffd54f');
   else if(mult<1) log(`${ti.name} : peu efficace sur ${m.name}… (${final} dgts)`, '#90a4ae');
+  else if(srcName) log(`${srcName} (votre sbire) touche ${m.name} (${final} dgts).`, '#ba68c8');
   else log(`Vous touchez ${m.name} (${final} dgts).`);
   if(m.hp<=0){
     if(m.type==='squelette' && !m.revived){
@@ -1354,6 +1465,11 @@ function damageMonster(m, amount, type, ignoreType){
 function killMonster(m){
   const i=G.monsters.indexOf(m);
   if(i>=0) G.monsters.splice(i,1);
+  /* le Nécromancier peut animer la dernière dépouille (60% de sa puissance) */
+  if(m.type!=='chaosgod'){
+    G.lastSlain={type:m.type, name:m.name, emoji:m.emoji, mL:m.mL,
+      maxhp:Math.max(6,Math.round(m.maxhp*0.6)), atk:Math.max(2,Math.round(m.atk*0.6))};
+  }
   /* XP plus rare (équilibre : montée de niveau ralentie) */
   const xp=Math.max(5, Math.round(m.def.xp*(1+m.mL*0.09)*(m.isBoss?3:1)));
   log(`☠ ${m.name} (niv ${m.mL}) vaincu ! +${xp} XP`, '#9ccc65');
@@ -1403,11 +1519,54 @@ function healSilent(n){
 function playerMelee(m){
   const dmg=playerAtk();
   damageMonster(m,dmg,'normal');
-  /* arme Brûlante : enflamme la cible au contact */
-  if(G.player.weapon && G.player.weapon.spec==='brulante' && G.monsters.includes(m)){
+  /* arme Brûlante : enflamme la cible — uniquement au corps à corps */
+  if(G.player.weapon && G.player.weapon.spec==='brulante' && cheb(m,G.player)<=1 && G.monsters.includes(m)){
     m.statuses.burn=Math.max(m.statuses.burn,2);
     floatText(m.x,m.y,'🔥','#ff7043');
   }
+}
+
+/* ---------- Attaque de base au CLIC GAUCHE (0 mana, portée de la classe) ----------
+   mage/archer : 5 cases • épeiste : 3 • tank : 2 — dégâts = attaque de base */
+let camX=0, camY=0;   // position caméra (globale : utilisée par le clic et la transparence)
+function handleCanvasClick(e){
+  if(G.state!=='play') return;
+  const p=G.player;
+  if(p.statuses.stun>0){ p.statuses.stun--; log('😵 Étourdi ! Votre tour est perdu.'); endTurn(); return; }
+  if(p.statuses.slow>0 && G.turn%2===1){ log('🐌 Engourdi : vous n\'agissez qu\'un tour sur deux…'); endTurn(); return; }
+  const r=cv.getBoundingClientRect();
+  const tx=Math.floor((e.clientX-r.left+camX)/T), ty=Math.floor((e.clientY-r.top+camY)/T);
+  if(tx<0||ty<0||tx>=SIZE||ty>=SIZE) return;
+  const m=monsterAt(tx,ty);
+  if(!m) return;
+  if(!G.vis[ty] || !G.vis[ty][tx]){ log('👀 Rien de visible à cet endroit.','#8d8d99'); return; }
+  const range=RANGE_CAP[p.cls]||2;
+  if(cheb(m,p)>range || !los(p.x,p.y,m.x,m.y)){
+    log(`🎯 ${m.emoji} ${m.name} est hors de portée de l'attaque de base (${range} cases max).`,'#ef5350');
+    return;
+  }
+  p.face=[Math.sign(m.x-p.x)||p.face[0], Math.sign(m.y-p.y)||p.face[1]];
+  log(`⚔ ${p.emoji} attaque ${m.emoji} ${m.name} (attaque de base, 0 mana).`,'#ffd54f');
+  playerMelee(m);
+  endTurn();
+}
+
+/* ---------- Barre de sorts semi-transparente si un monstre ou le portail
+   se trouve dessous (le canvas continue derrière elle) ---------- */
+function updateSkillbarAlpha(){
+  const bar=$('skillbar');
+  if(G.state!=='play' || !G.map){ bar.style.opacity='1'; return; }
+  const bw=bar.offsetWidth||700, bh=bar.offsetHeight||90;
+  const bx=cv.width/2-bw/2, byTop=cv.height-10-bh;   // barre : fixed, bottom:10px, centrée
+  const hit=(px,py)=> px>bx-T*0.6 && px<bx+bw+T*0.6 && py>byTop-T*0.6 && py<cv.height+T*0.6;
+  let over=false;
+  for(const m of G.monsters){
+    if(!G.vis[m.y] || !G.vis[m.y][m.x]) continue;
+    if(hit(m.x*T-camX+T/2, m.y*T-camY+T/2)){ over=true; break; }
+  }
+  if(!over && G.explored[G.exit.y] && G.explored[G.exit.y][G.exit.x]
+     && hit(G.exit.x*T-camX+T/2, G.exit.y*T-camY+T/2)) over=true;
+  bar.style.opacity = over? '0.4' : '1';
 }
 
 /* ---------- Lancement de compétence ---------- */
@@ -1427,8 +1586,8 @@ function castSkill(i){
     log(`⏳ ${sk.def.name} se recharge (${sk.cool} tour${sk.cool>1?'s':''})…`, '#ef5350');
     return;
   }
-  if(p.mp<sk.def.mana){
-    log(`⛔ Mana insuffisant pour ${sk.def.name} (${sk.def.mana} requis).`, '#ef5350');
+  if(G.mana<sk.def.mana){
+    log(`⛔ Mana insuffisant pour ${sk.def.name} (${sk.def.mana} requis, réservoir de l'équipe : ${G.mana}/${G.manaMax}).`, '#ef5350');
     return;
   }
   const d=sk.def, dmg=skillDmg(sk), targets=visibleEnemiesInRange(Math.max(1,d.range||1));
@@ -1438,7 +1597,9 @@ function castSkill(i){
     log(`🎯 Aucun ennemi à portée pour ${d.name}.`, '#ef5350');
     return;
   }
-  p.mp-=d.mana;
+  /* Levée des Morts (Nécromancien) : validée AVANT de dépenser le mana */
+  if(d.effect==='raise' && !canRaise()) return;
+  G.mana-=d.mana;
   sk.cool=d.cd||0;
   log(`✦ ${d.name} ! (${d.mana} mana)`, TYPE_INFO[d.type].color);
 
@@ -1461,7 +1622,8 @@ function castSkill(i){
     case 'shield': p.statuses.def=3; log('🛡 Mur de Pierre : -50% dégâts subis (3t).','#90caf9'); break;
     case 'rage':   p.statuses.rage=3; log('💢 Cri de Guerre : +30% dégâts (3t).','#ff8a65'); break;
     case 'cleanse':p.statuses.burn=0; p.statuses.curse=0; p.statuses.poison=0; healPlayer(Math.round(p.maxhp*0.12)); log('✨ Purifié ! Poison, brûlure et malédiction levés.','#ffd54f'); break;
-    case 'mana':   { const g=Math.min(p.maxmp-p.mp, d.dmg||20); p.mp+=g; log('💙 Vague de Mana : +'+g+' mana.','#4fc3f7'); break; }
+    case 'mana':   { syncMana(); const g=Math.min(G.manaMax-G.mana, d.dmg||20); G.mana+=g; log('💙 Vague de Mana : +'+g+' mana au réservoir de l\'équipe.','#4fc3f7'); break; }
+    case 'raise':  raiseDead(); break;
   }
   endTurn();
 }
@@ -1470,8 +1632,54 @@ function castSkill(i){
    TOUR DES MONSTRES (IA)
    ========================================================================= */
 function monsterAt(x,y){ return G.monsters.find(m=>m.x===x&&m.y===y); }
+/* ---------- Sbires du Nécromancien (Levée des Morts) ---------- */
+function minionAt(x,y){ return (G.minions||[]).find(mi=>mi.x===x&&mi.y===y); }
+function freeRaiseSpot(){
+  return [[1,0],[-1,0],[0,1],[0,-1]]
+    .map(v=>[G.player.x+v[0], G.player.y+v[1]])
+    .find(v=>isWalkable(v[0],v[1]) && !minionAt(v[0],v[1]));
+}
+function canRaise(){
+  if(G.minions.length>=2){ log('☠ Deux sbires sont déjà animés — la mort n\'en soutient pas davantage.','#ef5350'); return false; }
+  if(!G.lastSlain){ log('☠ Aucune dépouille récente à animer — vainquez d\'abord un ennemi.','#ef5350'); return false; }
+  if(!freeRaiseSpot()){ log('☠ Aucune place libre autour de vous pour la levée.','#ef5350'); return false; }
+  return true;
+}
+function raiseDead(){
+  const s=freeRaiseSpot(), L=G.lastSlain;
+  if(!s || !L) return;
+  G.minions.push({name:L.name, emoji:L.emoji, x:s[0], y:s[1],
+    hp:L.maxhp, maxhp:L.maxhp, atk:L.atk, ttl:15});
+  log(`☠ LEVÉE DES MORTS : ${L.emoji} ${L.name} (niv ${L.mL}) se relève et combat pour vous ! (2 sbires max, 15 tours)`,'#ba68c8');
+  floatText(s[0],s[1],'LEVÉE !','#ba68c8');
+}
+function removeMinion(mi, why){
+  const i=G.minions.indexOf(mi); if(i<0) return;
+  G.minions.splice(i,1);
+  floatText(mi.x,mi.y,'☠','#ba68c8');
+  log(why==='vaincu'
+    ? `☠ Votre sbire ${mi.emoji} ${mi.name} est détruit par l'ennemi !`
+    : `☠ ${mi.emoji} ${mi.name} s'effondre en poussière : l'animation prend fin.`, '#8d8d99');
+}
+function minionStep(mi, tx, ty){
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
+    .sort((a,b)=>cheb({x:mi.x+a[0],y:mi.y+a[1]},{x:tx,y:ty})-cheb({x:mi.x+b[0],y:mi.y+b[1]},{x:tx,y:ty}));
+  for(const [dx,dy] of dirs){
+    if(dx!==0 && dy!==0 && (G.map[mi.y][mi.x+dx]===1 || G.map[mi.y+dy][mi.x]===1)) continue;
+    const nx=mi.x+dx, ny=mi.y+dy;
+    if(isWalkable(nx,ny) && !minionAt(nx,ny)){ mi.x=nx; mi.y=ny; return; }
+  }
+}
+function actMinion(mi){
+  if(!G.monsters.length) return;
+  const adj=G.monsters.filter(m=>cheb(m,mi)<=1).sort((a,b)=>a.hp-b.hp);
+  if(adj.length){ damageMonster(adj[0], Math.max(1,mi.atk), 'normal', false, mi.name); return; }
+  let best=null, bd=1e9;
+  for(const m of G.monsters){ const dd=cheb(m,mi); if(dd<bd){ bd=dd; best=m; } }
+  if(best) minionStep(mi, best.x, best.y);
+}
 function isWalkable(x,y){
-  return x>=0&&y>=0&&x<SIZE&&y<SIZE&&G.map[y][x]===0&&!monsterAt(x,y)&&!(G.player.x===x&&G.player.y===y);
+  return x>=0&&y>=0&&x<SIZE&&y<SIZE&&G.map[y][x]===0&&!monsterAt(x,y)&&!minionAt(x,y)&&!(G.player.x===x&&G.player.y===y);
 }
 function hurtPlayer(amount, type, srcName){
   const p=G.player;
@@ -1520,6 +1728,20 @@ function monsterAct(m){
   /* --- états --- */
   if(m.statuses.stun>0){ m.statuses.stun--; floatText(m.x,m.y,'ÉTOURDI','#ffd54f'); return; }
   if(m.statuses.slow>0 && G.turn%2===1) return;
+
+  /* sbires du Nécromancier : un monstre adjacent à un sbire (et pas au joueur) le frappe */
+  if(G.minions.length && d>1){
+    const adj=G.minions.filter(mi=>cheb(m,mi)<=1);
+    if(adj.length){
+      const t=adj.sort((a,b)=>a.hp-b.hp)[0];
+      const dmg=Math.max(1,Math.round(m.atk*0.8));
+      t.hp-=dmg;
+      floatText(t.x,t.y,'-'+dmg,'#ff8a80');
+      log(`${m.emoji} ${m.name} frappe votre sbire ${t.emoji} ${t.name} (${dmg} dgts).`,'#ef5350');
+      if(t.hp<=0) removeMinion(t,'vaincu');
+      return;
+    }
+  }
 
   if(d<=AGGRO_R && los(m.x,m.y,p.x,p.y)) m.active=true;
   if(!m.active){ if(rnd(10)===0) stepToward(m, ri(1,48), ri(1,48)); return; }
@@ -1681,6 +1903,16 @@ function endTurn(){
   if(G.state!=='play') return;
   G.turn++;
   const p=G.player;
+  /* sbires du Nécromancien : ils agissent pour vous, puis dépérissent */
+  if(G.minions.length){
+    for(const mi of [...G.minions]){ if(G.minions.includes(mi) && mi.hp>0) actMinion(mi); }
+    for(const mi of [...G.minions]){
+      if(!G.minions.includes(mi)) continue;
+      if(mi.hp<=0){ removeMinion(mi,'vaincu'); continue; }
+      mi.ttl--;
+      if(mi.ttl<=0) removeMinion(mi,'dépéri');
+    }
+  }
   /* monstres */
   for(const m of [...G.monsters]){
     if(!G.monsters.includes(m)) continue;
@@ -1709,12 +1941,14 @@ function endTurn(){
   if(p.statuses.rage>0) p.statuses.rage--;
   if(p.statuses.slow>0) p.statuses.slow--;
   /* régén douce : +1 mana tous les 2 tours, +1 PV tous les 3 tours
+     (le mana va au réservoir commun de l'équipe)
      passif archer : +1 mana supplémentaire à chaque tour
      artefacts : Plume de Célérité (+1 mana/tour), Étoile du Matin (PV doublés) */
-  if(G.turn%2===0 && p.mp<p.maxmp) p.mp=Math.min(p.maxmp,p.mp+1);
+  syncMana();
+  if(G.turn%2===0 && G.mana<G.manaMax) G.mana=Math.min(G.manaMax,G.mana+1);
   if(G.turn%3===0 && p.hp<p.maxhp && p.hp>0) p.hp=Math.min(p.maxhp,p.hp+1+(hasArtifact(p,'etoile')? artifactLvl(p,'etoile') : 0));
-  if(p.cls==='archer' && p.mp<p.maxmp) p.mp=Math.min(p.maxmp,p.mp+1);
-  if(hasArtifact(p,'plume') && p.mp<p.maxmp) p.mp=Math.min(p.maxmp,p.mp+artifactLvl(p,'plume'));
+  if(p.cls==='archer' && G.mana<G.manaMax) G.mana=Math.min(G.manaMax,G.mana+1);
+  if(hasArtifact(p,'plume') && G.mana<G.manaMax) G.mana=Math.min(G.manaMax,G.mana+artifactLvl(p,'plume'));
   /* recharges des compétences */
   for(const sk of p.skills) if(sk.cool>0) sk.cool--;
   /* anti-blocage : si le boss d'un étage est trop fort, des monstres errants
@@ -1779,9 +2013,10 @@ function descend(){
     G.floor++;
     const p=G.player;
     p.hp=Math.min(p.maxhp,p.hp+Math.round(p.maxhp*0.2));
-    p.mp=Math.min(p.maxmp,p.mp+Math.round(p.maxmp*0.25));
+    syncMana();
+    G.mana=Math.min(G.manaMax, G.mana+Math.round(G.manaMax*0.25));
     spawnFloor(); updateHUD();
-    log('🌀 Vous descendez à l\'étage '+G.floor+'. (+20% PV / +25% mana)','#ce93d8');
+    log('🌀 Vous descendez à l\'étage '+G.floor+'. (+20% PV / +25% mana au réservoir commun)','#ce93d8');
     autoSave(); // sauvegarde automatique au début de chaque étage
   };
   // la suite est jouée à la fermeture de la modale d'arme
@@ -1793,7 +2028,7 @@ function descend(){
    SAUVEGARDE / CHARGEMENT
    ========================================================================= */
 const SAVE_KEY='royaumes-du-chaos-sauvegarde';
-const SAVE_V=4;
+const SAVE_V=5;
 
 function serializeMember(p){
   return {
@@ -1808,6 +2043,7 @@ function serializeGame(){
   return { v:SAVE_V, floor:G.floor, savedAt:Date.now(),
     startCls:G.startCls, fragments:G.fragments, evoTokens:G.evoTokens,
     activeIdx:clamp(G.team.indexOf(G.player),0,TEAM_MAX-1),
+    mana:Math.round(G.mana||0),          // réservoir de mana partagé (v5)
     team:G.team.map(serializeMember),
     bag:{ artifacts:G.bag.artifacts.map(a=>({id:a.id, lvl:a.lvl||1})),
           weapons:(G.bag.weapons||[]).slice(),
@@ -1881,7 +2117,7 @@ function loadGame(data){
   if(!data) throw new Error('format invalide');
   let team, startCls, fragments=0, evoTokens=0, activeIdx=0;
   const hasTeam=Array.isArray(data.team) && data.team.length>0;
-  if(hasTeam && (data.v===2 || data.v===3 || data.v===SAVE_V)){
+  if(hasTeam && data.v>=2 && data.v<=SAVE_V){
     team=data.team.slice(0,TEAM_MAX).map(loadMember);
     startCls=(CLASSES[data.startCls]? data.startCls : team[0].cls);
     fragments=clamp(data.fragments|0, 0, 999);
@@ -1897,7 +2133,7 @@ function loadGame(data){
   G.player=team[activeIdx];
   G.startCls=startCls;
   G.fragments=fragments; G.evoTokens=evoTokens;
-  if(data.bag && (data.v===3 || data.v===SAVE_V)){
+  if(data.bag && data.v>=3){
     /* v3 : artefacts = ids bruts, pas d'armes en stock → conversion automatique */
     const rawArts=Array.isArray(data.bag.artifacts)? data.bag.artifacts : [];
     G.bag={
@@ -1906,7 +2142,7 @@ function loadGame(data){
         const lvl=(typeof x==='object' && x.lvl)? clamp(x.lvl|0, 1, MAXFUSE) : 1;
         return ARTIFACTS.some(a=>a.id===id)? {id, lvl} : null;
       }).filter(Boolean),
-      weapons:(data.v===SAVE_V && Array.isArray(data.bag.weapons))
+      weapons:(data.v>=4 && Array.isArray(data.bag.weapons))
         ? data.bag.weapons.filter(w=>w && w.name && typeof w.flat==='number')
             .map(w=>Object.assign({}, w, {lvl:clamp(w.lvl|0 || 1, 1, MAXFUSE)}))
         : [],
@@ -1916,6 +2152,12 @@ function loadGame(data){
   } else { G.bag={artifacts:[], weapons:[], ing:{}}; G.potions={}; }
   G.floor=clamp(data.floor|0, 0, 250);
   G.turn=0; G.pendingLevels=0; G.floats=[]; G.modalQueue=[];
+  /* mana partagé : v5 = valeur sauvegardée ; v4 et moins = somme des réserves
+     individuelles des membres (chacun avait alors son propre mana) */
+  G.mana=(typeof data.mana==='number')? Math.max(0, Math.round(data.mana)) : team.reduce((s,m)=>s+(m.mp||0),0);
+  syncMana();
+  G.minions=[];
+  G.lastSlain=null;
   G.state='play'; modalOpen=false; overlay.style.display='none';
   $('hud').style.display='block';
   $('skillbar').style.display='flex';
@@ -1959,8 +2201,8 @@ function draw(now){
   ctx.fillRect(0,0,cv.width,cv.height);
   if(!G.map){ requestAnimationFrame(draw); return; }
   const p=G.player;
-  const camX=clamp(p.x*T+T/2-cv.width/2, 0, SIZE*T-cv.width);
-  const camY=clamp(p.y*T+T/2-cv.height/2, 0, SIZE*T-cv.height);
+  camX=clamp(p.x*T+T/2-cv.width/2, 0, SIZE*T-cv.width);
+  camY=clamp(p.y*T+T/2-cv.height/2, 0, SIZE*T-cv.height);
   const x0=Math.floor(camX/T), y0=Math.floor(camY/T);
   const x1=Math.ceil((camX+cv.width)/T), y1=Math.ceil((camY+cv.height)/T);
 
@@ -2018,6 +2260,21 @@ function draw(now){
     if(m.statuses.burn>0){ ctx.font=(T*0.4)+'px serif'; ctx.fillText('🔥',px+T*0.4,py-T*0.35); }
     if(m.statuses.root>0){ ctx.font=(T*0.4)+'px serif'; ctx.fillText('⛓',px-T*0.4,py-T*0.35); }
   }
+  /* sbires du Nécromancien : halo violet, barre de vie violette */
+  for(const mi of (G.minions||[])){
+    if(!G.vis[mi.y] || !G.vis[mi.y][mi.x]) continue;
+    const px=mi.x*T-camX+T/2, py=mi.y*T-camY+T/2;
+    ctx.beginPath(); ctx.arc(px,py,T*0.52,0,Math.PI*2);
+    ctx.fillStyle='rgba(186,104,200,'+(Math.sin(now/300)*0.15+0.25)+')'; ctx.fill();
+    ctx.font=(T*0.78)+'px "Segoe UI Emoji", serif';
+    ctx.fillText(mi.emoji,px,py+1);
+    const w=T*0.8;
+    ctx.fillStyle='#000'; ctx.fillRect(px-w/2,py-T*0.62,w,4);
+    ctx.fillStyle='#ba68c8';
+    ctx.fillRect(px-w/2,py-T*0.62,w*clamp(mi.hp/mi.maxhp,0,1),4);
+    ctx.font='bold '+(T*0.34)+'px monospace';
+    ctx.fillStyle='#e1bee7'; ctx.fillText(mi.ttl+'t', px+T*0.42, py+T*0.38);
+  }
   /* joueur */
   {
     const px=p.x*T-camX+T/2, py=p.y*T-camY+T/2;
@@ -2055,6 +2312,7 @@ function draw(now){
     ctx.globalAlpha=1;
   }
   G.floats=G.floats.filter(f=>f.life>0);
+  updateSkillbarAlpha();   // transparence si un monstre ou le portail est sous la barre
   requestAnimationFrame(draw);
 }
 
@@ -2084,6 +2342,8 @@ function startGame(clsId){
   const p=makePlayer(clsId);
   G.player=p; G.team=[p]; G.startCls=clsId;
   G.fragments=0; G.evoTokens=0; G.modalQueue=[];
+  G.mana=p.mp; syncMana();               // réservoir de mana partagé
+  G.minions=[]; G.lastSlain=null;
   G.bag={artifacts:[], weapons:[], ing:{}}; G.potions={};
   G.floor=0; G.turn=0; G.pendingLevels=0;
   spawnFloor();
@@ -2093,7 +2353,7 @@ function startGame(clsId){
   $('help').style.display='block';
   logEl.innerHTML='';
   log(`Bienvenue, ${G.player.name} ! Descendez jusqu'au niveau 250 pour affronter le Dieu du Chaos. Bonne chance.`, '#ffd54f');
-  log('💡 Vainquez les Fragments pour recruter des héros (👥 équipe de 4 max) et débloquez une évolution tous les 2 Fragments (touche T).', '#8d8d99');
+  log('💡 Vainquez les Fragments pour recruter des héros (👥 équipe de 4 max, mana partagé) et débloquez une évolution tous les 2 Fragments (touche T).', '#8d8d99');
   updateHUD();
 }
 
@@ -2101,7 +2361,7 @@ function startGame(clsId){
    on relance la file de modales en attente (niveaux, recrues, évolutions) */
 const _origShowModal=showModal;
 showModal=function(html, buttons){
-  _origShowModal(html, buttons.map(b=>({label:b.label, cls:b.cls, cb:()=>{
+  _origShowModal(html, buttons.map(b=>({label:b.label, cls:b.cls, raw:b.raw, cb:()=>{
     b.cb&&b.cb();
     if(G.afterModal){ const f=G.afterModal; G.afterModal=null; f(); }
     pumpModals();
@@ -2113,6 +2373,7 @@ showModal=function(html, buttons){
 $('saveBtn').onclick=()=>{ saveToFile(); };
 $('teamBtn').onclick=()=>{ showTeamModal(); };
 $('laboBtn').onclick=()=>{ showLaboModal(); };
+cv.addEventListener('click', handleCanvasClick);   // attaque de base au clic gauche
 $('loadFile').addEventListener('change', e=>{
   const f=e.target.files && e.target.files[0];
   e.target.value='';

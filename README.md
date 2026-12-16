@@ -10,9 +10,11 @@ Descendre les **250 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 | Touche | Action |
 |---|---|
 | ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) |
+| **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée de la classe : mage/archer 5 cases, épeiste 3, tank 2 |
 | 1 à 7 | Lancer une compétence (cible automatiquement l'ennemi visible le plus proche à portée) |
 | Espace | Attendre un tour |
 | T | Onglet 👥 Équipe (héros actif, recrues, renvoi, évolutions) |
+| souris | **Icônes d'équipe** (sous les boutons du Labo) : changer de héros actif |
 | P | 🧪 Labo & Sac : armes, artéfacts, fusions + potions (fermeture par la croix ✖) |
 
 ## 💾 Sauvegarde / 📂 Continuer
@@ -45,15 +47,27 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 - **Vaincre un Fragment du Chaos** : un survivant (classe aléatoire, **jamais celle de votre
   personnage de départ**) propose de vous rejoindre — 3 niveaux de retard, avec arme et compétences.
   Plus de recrue possible si l'équipe est complète ou si toutes les classes sont déjà présentes.
-- **XP individuels** : seul le **héros actif** gagne l'XP des combats. Échangez de héros à tout
-  moment via l'onglet 👥 Équipe (touche **T**) — chaque héros garde son niveau, ses XP, ses
-  compétences, son arme et ses artéfacts. Vous pouvez aussi **renvoyer** un héros.
+- **Changement de héros instantané** : cliquez sur les **icônes d'équipe** affichées sous les
+  boutons du Labo (ou onglet 👥 Équipe, touche **T**). Le héros actif se déplace, combat et gagne
+  les XP ; chacun garde son niveau, ses XP, ses compétences, son arme et ses artéfacts.
+  Vous pouvez aussi **renvoyer** un héros.
+- **💙 Mana partagé** : un **seul réservoir pour toute l'équipe**. Sa capacité est la somme des
+  réserves de mana max des membres — elle grandit quand ils montent en niveau, évoluent ou s'équipent
+  d'une 💙 Larme de Sorcier, et une recrue y apporte son mana. Tous les héros lancent leurs sorts
+  depuis ce pool commun ; régén, potions et descentes le remplissent.
 - **Évolutions** : tous les **2 Fragments** vaincus, un héros de votre choix (actif ou réserve,
   une seule évolution par héros, définitive) transcend sa classe : **10 voies pour le Mage**
   (Nécromancien, Soigneur, Maître des Auras, Mage Lourd, + les éléments Feu/Vent/Terre/Lumière/
   Ténèbres/Esprits), **6 pour le Tank**, **6 pour l'Épeiste** (éléments), **10 pour l'Archer**
   (éléments + **Mousquetaire, Sniper, Cowboy**). L'évolution ajoute un bonus de stats et
-  **2-3 compétences exclusives** au pool apprenable du héros.
+  **2-4 compétences exclusives** au pool apprenable du héros.
+- **☠️ Nécromancien** : sa compétence exclusive **Levée des Morts** ressuscite le **dernier ennemi
+  vaincu**, qui combat pour vous (60 % de sa puissance, **2 sbires max**, durée **15 tours** —
+  les ennemis peuvent les abattre, et ils restent à l'étage où ils ont été levés).
+- **✨ Affinités élémentaires** : les héros évolués vers un élément ont **+25 % de dégâts** —
+  **Lumière et Esprit** contre les Ténèbres (liches, squelettes, démons…), **Vent** contre la
+  Terre (gobelins, orcs), **Eau** contre le Feu (dragons). **Feu, Terre et Ténèbres** maîtrisent
+  leur élément : +25 % quand ils attaquent avec celui-ci.
 
 ## 🎁 Butin : artéfacts, ingrédients, armes à spécialités
 - Les monstres tués lâchent des **ingrédients de potion** (~35 %) et parfois un **artefact** (~6 %,
@@ -79,13 +93,17 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 ## 🗡 Armes : sac et échanges
 - L'arme de fin d'étage **rejoint votre sac** : équipez-la immédiatement, ou gardez-la pour plus
   tard — votre arme remplacée **retourne au sac**, rien ne se perd.
+- Chaque arme affiche toujours son **niveau (`NIV x/8`)** — dans le HUD comme dans le labo
+  (inventaire du sac et arme équipée).
 - Dans le 🧪 Labo : équipez/retirez les armes de n'importe quel héros de la classe correspondante,
-  et fusionnez vos doublons. On quitte le labo par la **croix ✖** en haut à droite.
+  et fusionnez vos doublons. On quitte le labo par la **croix ✖ en haut à droite** — elle reste
+  visible même quand la fenêtre est défilée.
 
 ## 🧪 Potions (bouton Labo, touche P)
-Fabriquez et buvez des potions à partir des ingrédients récoltés (recettes et effets visibles
-dans le labo) :
-- 🧪 **Potion de Soin** (2 🌿) : +35 % PV — 💙 **Potion de Mana** (2 ❄️) : +50 % mana
+Dans le labo, chaque **recette est affichée avec ses boutons juste à côté** : ingrédients
+requis et **quantités que vous possédez**, bouton **⚗️ Fabriquer** et **Boire** (nombre en
+poche) — on voit tout d'un coup d'œil :
+- 🧪 **Potion de Soin** (2 🌿) : +35 % PV — 💙 **Potion de Mana** (2 ❄️) : +50 % du réservoir de mana
 - ✨ **Élixir Purifiant** (🌿+🍄) : retire poison/brûlure/malédiction, +10 % PV
 - 💢 **Philtre de Furie** (🔥+🦴) : +30 % dégâts (3 tours) — 🛡️ **Breuvage du Bastion** (🦴+✨) : −50 % dégâts subis (3 tours)
 
@@ -102,7 +120,8 @@ Démons maudissent. Le labo (P), l'Élixir Purifiant et les sorts de purificatio
 - À la fin de chaque étage (portail violet 🌀), vous obtenez une **arme adaptée à votre classe**
   avec sa spécialité — dosée pour ne jamais one-shot un monstre. Elle va au **sac** : équipez-la
   ou **fusionnez** vos doublons dans le 🧪 Labo.
-- Les sorts demandent du mana : impossible de les lancer sans le mana requis.
+- Les sorts demandent du mana : impossible de les lancer sans le mana requis — le mana est
+  **partagé par toute l'équipe** (un seul réservoir).
 
 ## Les 8 types de dégâts
 Normal, Feu, Eau, Terre, Air, Magie noire, Lumière, Magie des esprits.
@@ -114,9 +133,16 @@ des rois démons). **Vous devez tous les vaincre** pour ouvrir le portail violet
 « Monstres restants » du HUD (en haut à droite) vous indique où vous en êtes (violet = boss présent,
 vert ✓ = étage nettoyé).
 
+Les étages sont **ouverts et peu murés** : vastes salles reliées entre elles, parois minces,
+quasi aucun renfoncement clos — et le **portail apparaît à un endroit aléatoire** (n'importe
+quelle direction, toujours à au moins 18 cases de votre point de départ).
+
 🡒 **Flèche-boussole** : tous les 3 tours, une flèche rouge apparaît près de votre personnage,
 pointant vers le monstre le plus proche (avec sa distance). Une fois l'étage nettoyé, elle devient
 violette et pointe vers le portail de sortie.
+
+💡 La **barre de compétences devient semi-transparente** quand un monstre ou le portail se
+trouve dessous, pour ne rien perdre de vue.
 
 | Étages | Monstres |
 |---|---|
