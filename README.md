@@ -134,7 +134,7 @@ poche) — on voit tout d'un coup d'œil :
 ## ⚠ Effets négatifs ennemis
 Certains monstres infligent des malus au héros actif : la **charge furieuse des Orcs** peut
 **étourdir** (tour perdu), le **sort des Liches** peut **empoisonner** (3 tours), la **nova du
-Roi Démon** peut **engourdir** (vous n'agissez qu'un tour sur deux) ; les Dragons brûlent et les
+Roi Démon** peut **engourdir toute l'équipe** (chacun n'agit qu'un tour sur deux, réserves comprises) ; les Dragons brûlent et les
 Démons maudissent. Le labo (P), l'Élixir Purifiant et les sorts de purification lèvent ces effets.
 
 ## Progression

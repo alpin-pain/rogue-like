@@ -319,7 +319,7 @@ purgée par la résurrection.
 | chevalier | Chevalier Squelette | 🦴 | 75 | 9 | 32 | noire | oui | non | bouclier 20 % PV max tous les 4 coups |
 | demon | Démon | 😈 | 58 | 12 | 45 | noire | oui | oui (noire) | malédiction 3t (−25 % dégâts joueur) tous les 5 coups |
 | granddemon | Grand Démon | 👿 | 115 | 16 | 75 | noire | oui | oui (noire) | aura infernale (att ×0,4 feu) + attaque en mêlée |
-| roidemon | Roi Démon | 👑 | 140 | 20 | 110 | noire | oui | oui (noire) | soin 5 % PV max tous les 6 coups ; nova à distance ; **25 % engourdit le joueur 2t** |
+| roidemon | Roi Démon | 👑 | 140 | 20 | 110 | noire | oui | oui (noire) | soin 5 % PV max tous les 6 coups ; nova à distance ; **25 % engourdit TOUTE l'équipe 2t (actif + réservistes, KO épargnés)** |
 | fragment | Fragment du Chaos | 🔮 | 130 | 12 | 220 | noire | oui | oui (noire) | régén 2 % tous les 6 coups ; éclat à distance ×1,1 |
 | chaosgod | Dieu du Chaos | 🌌 | 380 | 13 | 9999 | esprit | oui | oui (noire) | voir §9.3 |
 
@@ -556,7 +556,7 @@ réserve** (§19).
 | rage | dégâts infligés ×1,3 | Cri de Guerre, Philtre de Furie |
 | dodge | esquive le prochain coup (consommé) | Riposte/Esquive |
 | stun | **le prochain tour est perdu** (toute action → endTurn) | Orc (25 % sur charge) |
-| slow | n'agit qu'un tour sur deux (tours impairs) | Roi Démon nova (25 %) |
+| slow | n'agit qu'un tour sur deux (tours impairs) | Roi Démon nova (25 %, **équipe entière**) |
 
 Ordre de réduction dans `hurtPlayer` : dodge (annule) → def ×0,5 → pierre ×(1−min(0,7 ; 0,15×lvl)) →
 protectrice ×0,9 → `max(1, round(dmg))`. PV ≤ 0 → `gameOver()`.
@@ -756,6 +756,7 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/ranges.js` | **lot 14** : portées Sniper (compétences 7/7/5, base 7, vision 12) et Cowboy (2/2/3, base 3), autres classes intactes, tir réel à 7 cases, rechargement d'une sauvegarde avec compétences déjà débloquées (définitions relues) |
 | `/tmp/opencode/evochange.js` | **lot 15** : changement d'évolution unique (bonus échangés, compétences remplacées à rangs ★ conservés, verrou définitif, bouton onglet Équipe, persistance evoChanged, héros non évolué exclu, flux evoTokens intact) |
 | `/tmp/opencode/sniperlock.js` | **lot 16** : position de tir du Sniper (anchor : posée par les 3 tirs, survit au endTurn du tir, bloque le déplacement sans consommer le tour, sorts/attente autorisés, chaîne des tirs, cowboy après changement de voie exempt, décrément en réserve) |
+| `/tmp/opencode/teamfreeze.js` | **lot 17** : nova du Roi Démon engourdit toute l'équipe (actif + réservistes à slow 2, KO épargnés, gel opérationnel pour un réserviste qui prend la tête, disparition après 2 tours) |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |

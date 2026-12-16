@@ -1996,7 +1996,16 @@ function monsterAct(m){
       if(canShoot && (d>1 || rnd(100)<70)){
         log('👑 Nova du chaos !','#ba68c8');
         monsterRangedAttack(m);
-        if(p.hp>0 && rnd(100)<25){ p.statuses.slow=2; floatText(p.x,p.y,'ENGOURDI','#4fc3f7'); log('🐌 La nova du chaos vous engourdit : vous n\'agissez qu\'un tour sur deux (2t) !','#4fc3f7'); }
+        /* 🐌 le gel frappe TOUTE l'équipe : héros actif et réservistes
+           (les héros KO, déjà à terre, sont épargnés) */
+        if(p.hp>0 && rnd(100)<25){
+          let gelés=0;
+          for(const mate of G.team){
+            if(mate.hp>0){ mate.statuses.slow=2; gelés++; }
+          }
+          floatText(p.x,p.y,'ENGOURDI','#4fc3f7');
+          log(`🐌 La nova du chaos engourdit l'équipe entière (${gelés} héros, réserves comprises) : chacun n'agit qu'un tour sur deux (2t) !`,'#4fc3f7');
+        }
         return;
       }
       if(d<=1){ monsterMeleeAttack(m); return; }
