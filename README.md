@@ -50,7 +50,10 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 - **Changement de héros instantané** : cliquez sur les **icônes d'équipe** affichées sous les
   boutons du Labo (ou onglet 👥 Équipe, touche **T**). Le héros actif se déplace, combat et gagne
   les XP ; chacun garde son niveau, ses XP, ses compétences, son arme et ses artéfacts.
-  Vous pouvez aussi **renvoyer** un héros.
+  **Les buffs suivent le flambeau** : Rage, Bouclier et Esquive de l'ancien meneur se transmettent
+  au nouveau (durée la plus longue gardée). Les malus (poison, brûlure…) restent sur leur
+  victime — et **s'appliquent même en réserve** à chaque tour : un héros empoisonné peut y
+  succomber et quitter l'équipe. Vous pouvez aussi **renvoyer** un héros.
 - **💙 Mana partagé** : un **seul réservoir pour toute l'équipe**. Sa capacité est la somme des
   réserves de mana max des membres — elle grandit quand ils montent en niveau, évoluent ou s'équipent
   d'une 💙 Larme de Sorcier, et une recrue y apporte son mana. Tous les héros lancent leurs sorts

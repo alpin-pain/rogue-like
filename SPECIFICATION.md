@@ -392,7 +392,9 @@ scellé : message « Encore N monstres à vaincre ».
 - **Changement de héros actif** : onglet 👥 Équipe **ou clic sur les icônes d'équipe** du HUD
   (`teamLine`, reconstruite par `updateHUD` : `<span>` par membre, actif en doré sans onclick,
   les autres cliquables → `setActive(i)`, refusé hors état 'play'). `setActive` transfère la
-  position x/y/face au nouveau héros, puis `computeVisible()` + `updateHUD()`.
+  position x/y/face au nouveau héros, **transmet les buffs positifs de l'ancien** (rage/def/
+  dodge → durée max sur le nouveau, consommés sur l'ancien ; les malus restent sur leur
+  porteur), puis `computeVisible()` + `updateHUD()`.
 - **Onglet 👥 Équipe** (touche **T**, bouton HUD) : liste des membres (classe/voie, niveau,
   PV/mana du **réservoir commun**, XP, arme, nb de compétences) ; boutons « ▶ Activer »
   (échange immédiat), « ❌ Renvoyer » (interdit si équipe réduite à 1 ; si l'actif est renvoyé,
@@ -506,7 +508,10 @@ transmettre `b.cls` et `b.raw`.
 
 ## 17. Statuts du joueur & effets négatifs ennemis
 
-`p.statuses = {burn, curse, def, rage, dodge, poison, stun, slow}` (tours restants).
+`p.statuses = {burn, curse, def, rage, dodge, poison, stun, slow}` (tours restants) — **par
+héros**. Au changement de héros actif (`setActive`), les buffs **rage/def/dodge** se transmettent
+(durée max) et quittent l'ancien ; les malus restent sur leur porteur et **tiquent même en
+réserve** (§19).
 
 | statut | effet | source / suppression |
 |---|---|---|
@@ -549,6 +554,9 @@ déclenche `endTurn()`.
    n'est pas à portée) — interrompu si le joueur meurt.
 4. `tickMonsterStatuses` sur chaque monstre.
 5. Statuts joueur : brûlure (4 %), poison (3 %) — mort → `gameOver` ; décrément curse/def/rage/slow.
+   **Héros en réserve** : leurs malus tiquent aussi (mêmes formules, messages « en réserve »,
+   décrément burn/poison/curse/def/rage/slow/stun) ; un héros qui y succombe **quitte l'équipe**
+   (retrait + `syncMana()`), sans interrompre le tour.
 6. Régén (`syncMana()` d'abord) : +1 mana du **réservoir commun** tous les 2 tours ;
    +1 PV tous les 3 tours (2 avec étoile) ; +1 mana/tour si le héros actif est archer ;
    +1 mana/tour si plume.
@@ -701,6 +709,7 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/team.js` | archer, recrues, XP individuels, évolutions, onglet équipe, chaînes de modales |
 | `/tmp/opencode/pool.js` | **lot 8** : réservoir de mana partagé (somme, sorts, recrues, niveaux, larme, potion, descente, renvoi), icônes d'équipe cliquables, Levée des Morts (2 sbires max, ttl 15, monstres vs sbires, perte à la descente), affinités élémentaires (cycle + maîtrise) |
 | `/tmp/opencode/lot9.js` | **lot 9** : niveau d'arme toujours visible (`NIV x/8`), cartes ouvertes (≥ 55 % de sol, tout reachable), portail aléatoire (≥ 18 cases, moitiés mixtes), attaque de base au clic gauche (portées par classe, 0 mana, brûlante au contact seulement), transparence de la barre de sorts |
+| `/tmp/opencode/buffs.js` | **lot 10** : transmission des buffs au changement de héros (rage/def/dodge, durée max, consommés), malus non transmis, tic des malus en réserve (poison/brûlure, mort → retrait de l'équipe) |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |

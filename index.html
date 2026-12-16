@@ -1200,9 +1200,22 @@ function showTeamModal(){
 function setActive(i){
   const old=G.player, nu=G.team[i];
   if(!nu || nu===old) return;
+  /* BUFFS TRANSMIS : les effets positifs de l'ancien héros passent au nouveau
+     (on garde la durée la plus longue), puis quittent l'ancien.
+     Les malus (poison, brûlure, malédiction…) restent sur celui qui les porte. */
+  const BUFF_LABELS={rage:'💢 Rage',def:'🛡 Bouclier',dodge:'💨 Esquive'};
+  const passed=[];
+  for(const s of ['rage','def','dodge']){
+    if((old.statuses[s]||0)>0){
+      nu.statuses[s]=Math.max(nu.statuses[s]||0, old.statuses[s]);
+      old.statuses[s]=0;
+      passed.push(BUFF_LABELS[s]);
+    }
+  }
   nu.x=old.x; nu.y=old.y; nu.face=old.face.slice();
   G.player=nu;
-  log(`🔀 ${nu.emoji} ${nu.name} prend la tête de l'équipe !`,'#ffd54f');
+  log(`🔀 ${nu.emoji} ${nu.name} prend la tête de l'équipe !`
+     +(passed.length? ` Buffs transmis : ${passed.join(', ')}.`:''),'#ffd54f');
   computeVisible();
   updateHUD(); // rafraîchit HUD, barre de sorts et icônes (clic sur une icône d'équipe)
 }
@@ -1940,6 +1953,33 @@ function endTurn(){
   if(p.statuses.def>0)  p.statuses.def--;
   if(p.statuses.rage>0) p.statuses.rage--;
   if(p.statuses.slow>0) p.statuses.slow--;
+  /* malus des héros EN RÉSERVE : ils tiquent aussi (brûlure, poison, malédiction…) ;
+     un héros peut y succomber et quitter l'équipe — les buffs, eux, ont été
+     transmis au moment du changement de héros actif */
+  for(let ti=G.team.length-1; ti>=0; ti--){
+    const m=G.team[ti];
+    if(m===G.player) continue;
+    if(m.statuses.burn>0){
+      const dmg=Math.max(1,Math.round(m.maxhp*0.04));
+      m.hp-=dmg; m.statuses.burn--;
+      log(`🔥 ${m.emoji} ${m.name} (en réserve) : brûlure, ${dmg} dgts.`,'#ff7043');
+    }
+    if(m.statuses.poison>0){
+      const dmg=Math.max(1,Math.round(m.maxhp*0.03));
+      m.hp-=dmg; m.statuses.poison--;
+      log(`☠ ${m.emoji} ${m.name} (en réserve) : poison, ${dmg} dgts.`,'#9ccc65');
+    }
+    if(m.statuses.curse>0) m.statuses.curse--;
+    if(m.statuses.def>0)   m.statuses.def--;
+    if(m.statuses.rage>0)  m.statuses.rage--;
+    if(m.statuses.slow>0)  m.statuses.slow--;
+    if(m.statuses.stun>0)  m.statuses.stun--;
+    if(m.hp<=0){
+      G.team.splice(ti,1);
+      log(`💀 ${m.emoji} ${m.name} succombe à ses blessures en réserve et quitte l'équipe…`,'#ef5350');
+      syncMana();
+    }
+  }
   /* régén douce : +1 mana tous les 2 tours, +1 PV tous les 3 tours
      (le mana va au réservoir commun de l'équipe)
      passif archer : +1 mana supplémentaire à chaque tour
