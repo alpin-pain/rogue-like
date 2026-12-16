@@ -477,9 +477,9 @@ const EVOLUTIONS = {
         {id:'am3', name:'Poudre Noire',        type:'feu',     mana:20, range:3, dmg:17, effect:'aoe',     desc:'Explosion de poudre en zone.'}]},
     {id:'sniper',   name:'Sniper',             emoji:'🎯', bhp:0,  bmp:0,  batk:3, desc:"Un tir, une mort. Portée d'élite (7 cases) et vision accrue.",
       skills:[
-        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:7, dmg:32, effect:'pierce',  desc:'Portée d\'élite (7 cases), ignore les résistances.'},
-        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:7, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV (7 cases).'},
-        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:5, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup.'}]},
+        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:7, dmg:32, effect:'pierce',  desc:'Portée d\'élite (7 cases), ignore les résistances — vous reste calé 1 tour.'},
+        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:7, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV (7 cases) — vous reste calé 1 tour.'},
+        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:5, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup — vous reste calé 1 tour.'}]},
     {id:'cowboy',   name:'Cowboy',             emoji:'🤠', bhp:10, bmp:0,  batk:2, desc:'Démons, j\'arrive.',
       skills:[
         {id:'ac1', name:'Tir Rapide',          type:'normal',  mana:18, range:2, dmg:12, effect:'multi3',  desc:'Trois balles en rafale, de près.'},
@@ -796,7 +796,7 @@ function makePlayer(clsId, level=1){
     maxhp:c.hp, hp:c.hp, maxmp:c.mp, mp:c.mp,
     atk:c.atk, hpG:c.hpG, mpG:c.mpG,
     skills:[], weapon:null, artifacts:[], x:25, y:25, face:[1,0],
-    statuses:{burn:0,curse:0,def:0,rage:0,dodge:0,poison:0,stun:0,slow:0},
+    statuses:{burn:0,curse:0,def:0,rage:0,dodge:0,poison:0,stun:0,slow:0,anchor:0},
   };
   /* croissance des niveaux (pour un compagnon qui rejoint en cours de route) */
   for(let l=2;l<=level;l++){
@@ -1540,7 +1540,7 @@ function chooseReviveHero(kos){
         G.potions.revive--;
         G.reviveReady=G.floor+5;               // une utilisation tous les 5 étages
         m.hp=Math.round(m.maxhp*0.5);
-        m.statuses={burn:0,curse:0,def:0,rage:0,dodge:0,poison:0,stun:0,slow:0};
+        m.statuses={burn:0,curse:0,def:0,rage:0,dodge:0,poison:0,stun:0,slow:0,anchor:0};
         log(`🕯️ RÉSURRECTION : ${m.emoji} ${m.name} se relève avec ${m.hp}/${m.maxhp} PV ! Prochaine utilisation possible à l'étage ${G.reviveReady}.`,'#ffd54f');
         floatText(m.x,m.y,'RÉANIMÉ !','#ffd54f');
         updateHUD();
@@ -1755,6 +1755,15 @@ function castSkill(i){
   G.mana-=d.mana;
   sk.cool=d.cd||0;
   log(`✦ ${d.name} ! (${d.mana} mana)`, TYPE_INFO[d.type].color);
+  /* 🎯 TIR LOURD DU SNIPER : le tireur se cale (bipied, respiration…) — il ne
+     pourra pas se déplacer au tour suivant. anchor=2 survit au endTurn du tir
+     (2→1), bloque le tour suivant puis retombe à 0 (1→0). Sorts et attaques
+     restent possibles : seul le déplacement est verrouillé. */
+  if(p.evo==='sniper' && EVOLUTIONS[p.cls].find(x=>x.id==='sniper').skills.some(s=>s.id===d.id)){
+    p.statuses.anchor=2;
+    floatText(p.x,p.y,'🎯 CALÉ','#b0bec5');
+    log('🎯 Position de tir : le Sniper s\'est calé — déplacement impossible au prochain tour.','#8d8d99');
+  }
 
   switch(d.effect){
     case 'damage': damageMonster(targets[0],dmg,d.type); break;
@@ -2093,6 +2102,7 @@ function endTurn(){
   if(p.statuses.def>0)  p.statuses.def--;
   if(p.statuses.rage>0) p.statuses.rage--;
   if(p.statuses.slow>0) p.statuses.slow--;
+  if(p.statuses.anchor>0) p.statuses.anchor--;   // 🎯 position de tir du Sniper
   /* malus des héros EN RÉSERVE : ils tiquent aussi (brûlure, poison, malédiction…) ;
      un héros qui y succombe tombe KO (réanimable par la 🕯️ Potion de Résurrection),
      il ne quitte plus l'équipe */
@@ -2113,6 +2123,7 @@ function endTurn(){
     if(m.statuses.rage>0)  m.statuses.rage--;
     if(m.statuses.slow>0)  m.statuses.slow--;
     if(m.statuses.stun>0)  m.statuses.stun--;
+    if(m.statuses.anchor>0) m.statuses.anchor--;   // 🎯 Sniper calé en réserve
     if(m.hp<=0){
       m.hp=0;
       log(`💀 ${m.emoji} ${m.name} tombe KO en réserve — une 🕯️ Potion de Résurrection peut le ranimer.`,'#ef5350');
@@ -2170,6 +2181,7 @@ function tryMove(dx,dy){
   const p=G.player;
   if(p.statuses.stun>0){ p.statuses.stun--; log('😵 Étourdi ! Votre tour est perdu.'); endTurn(); return; }
   if(p.statuses.slow>0 && G.turn%2===1){ log('🐌 Engourdi : vous n\'agissez qu\'un tour sur deux…'); endTurn(); return; }
+  if(p.statuses.anchor>0){ log('🎯 Position de tir : calé derrière son fusil, le Sniper ne peut pas se déplacer ce tour (sorts et attaques restent possibles).','#8d8d99'); return; }
   p.face=[dx,dy];
   const nx=p.x+dx, ny=p.y+dy;
   if(nx<0||ny<0||nx>=SIZE||ny>=SIZE) return;

@@ -39,7 +39,9 @@ d'une partie à l'autre ; le journal continue d'enregistrer les messages même r
 - ⚔️ **Épeiste** — dégâts rapides au corps à corps, esquive, *passif : vole 15 % des dégâts infligés* ; mana restreint (40), portée max 3.
 - 🏹 **Archer** — flèches jusqu'à 5 cases, esquive ; *passif : +1 mana par tour*. Mana 50.
   - 🎯 **Sniper** (évolution) — tireur d'élite : **toutes ses attaques à 7 cases** (Camouflage : 5)
-    et **vision accrue** (12 cases au lieu de 9).
+    et **vision accrue** (12 cases au lieu de 9). **Position de tir** : chaque compétence de la
+    voie Sniper le cale — **déplacement impossible au tour suivant** (sorts, attaques et attente
+    restent possibles ; enchaîner les tirs le maintient en position, comme une tourelle).
   - 🤠 **Cowboy** (évolution) — combat rapproché : **toutes ses attaques à 2 cases** (Coup de
     Revolver : 3), attaque de base réduite à 3 cases.
 
