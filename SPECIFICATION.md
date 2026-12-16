@@ -86,6 +86,7 @@ const G = {
   arrow:null,                     // boussole : {dx, dy, dist, life, color}
   afterModal:null,                // crochet : fonction lancée après fermeture de modale
   mana:0, manaMax:0,              // 💙 réservoir de mana PARTAGÉ par toute l'équipe
+  reviveReady:0,                             // 🕯️ étage à partir duquel la Potion de Résurrection est réutilisable
   minions:[],                     // ☠ sbires du Nécromancien : {name, emoji, x, y, hp, maxhp, atk, ttl}
   lastSlain:null,                 // dépouille du dernier ennemi vaincu : {name, emoji, mL, maxhp, atk} (60 %)
 };
@@ -391,10 +392,19 @@ scellé : message « Encore N monstres à vaincre ».
   `p.mp`/`p.maxmp` ne servent plus qu'à contribuer à la capacité (et en sauvegarde).
 - **Changement de héros actif** : onglet 👥 Équipe **ou clic sur les icônes d'équipe** du HUD
   (`teamLine`, reconstruite par `updateHUD` : `<span>` par membre, actif en doré sans onclick,
-  les autres cliquables → `setActive(i)`, refusé hors état 'play'). `setActive` transfère la
-  position x/y/face au nouveau héros, **transmet les buffs positifs de l'ancien** (rage/def/
+  les autres cliquables → `setActive(i)`, refusé hors état 'play' **et pour un héros KO** —
+  icône grisée `grayscale`, titre « 💀 KO »). `setActive` transfère la position x/y/face au
+  nouveau héros, **transmet les buffs positifs de l'ancien** (rage/def/
   dodge → durée max sur le nouveau, consommés sur l'ancien ; les malus restent sur leur
   porteur), puis `computeVisible()` + `updateHUD()`.
+- **💀 Défaite collective** (`heroFell`, appelé par `hurtPlayer` et les tics de fin de tour à
+  la place de `gameOver`) : quand le héros actif tombe (hp ≤ 0), il reste dans l'équipe à 0 PV
+  (KO) et le **premier héros vivant prend automatiquement la tête** (position/face transférés,
+  message). `gameOver` (écran « ☠ VOUS ÊTES TOMBÉ ») n'est déclenché que si **aucun** membre
+  n'est vivant. Un héros KO en réserve (poison/brûlure) y reste aussi (plus de retrait).
+  `dismissMember` du héros actif choisit le premier vivant (game over si aucun) ; `loadGame`
+  fait de même si le héros actif sauvegardé est KO. L'onglet 👥 marque les KO « 💀 KO » sans
+  bouton Activer.
 - **Onglet 👥 Équipe** (touche **T**, bouton HUD) : liste des membres (classe/voie, niveau,
   PV/mana du **réservoir commun**, XP, arme, nb de compétences) ; boutons « ▶ Activer »
   (échange immédiat), « ❌ Renvoyer » (interdit si équipe réduite à 1 ; si l'actif est renvoyé,
@@ -491,6 +501,7 @@ larmeG 18, cendre 15, os 10, essence 5 ; les Fragments en lâchent toujours 1) :
 | purifie | ✨ Élixir Purifiant | 1× herbe + 1× champi | retire poison/brûlure/malédiction + 10 % PV |
 | force | 💢 Philtre de Furie | 1× cendre + 1× os | +30 % dégâts (3t, statut rage) |
 | bouclier | 🛡️ Breuvage du Bastion | 1× os + 1× essence | −50 % dégâts subis (3t, statut def) |
+| revive | 🕯️ Potion de Résurrection | 1× de CHAQUE ingrédient (herbe, champi, larmeG, cendre, os, essence) | réanime un héros KO : 50 % PV, malus purgés — **une utilisation tous les 5 étages** |
 
 **Labo** (bouton HUD + touche **P**, `showLaboModal`) : une seule modale, dans l'ordre :
 1) arme du héros actif (+ bouton 🎒 Ranger), 2) armes du sac (+ ⚔ Équiper sur… choix du héros de
@@ -499,7 +510,12 @@ actif avec niveaux (+ boutons Retirer), 4) artéfacts du sac avec niveaux (+ Éq
 ⚗ Fusionner par groupe même-id/même-niveau), 5) inventaire d'ingrédients, 6) section potions :
 **chaque recette est un bloc HTML (`raw`) immédiatement suivi de ses boutons** — ingrédients
 requis + « vous en avez N » + effet, bouton « ⚗️ Fabriquer » (refus si insuffisant) et
-« Boire (N en poche) ». **Fermeture par la croix ✖** : bouton `{label:'✖', cls:'xclose'}` rendu
+« Boire (N en poche) ». **Potion de Résurrection** : `usePotion('revive')` est validée AVANT
+consommation — refus si `G.floor < G.reviveReady` (délai de 5 étages depuis la dernière
+utilisation, bouton du labo remplacé par « 🔒 réutilisable à l'étage N » pendant le rechargement)
+ou si aucun héros n'est KO ; sinon `chooseReviveHero` ouvre une modale de choix (un bouton par
+héros KO + croix) : le héros choisi revient en **réserve** avec 50 % de ses PV max et des
+statuts purgés, `G.potions.revive--` et `G.reviveReady = G.floor + 5`. **Fermeture par la croix ✖** : bouton `{label:'✖', cls:'xclose'}` rendu
 EN PREMIER dans la modale (via `insertBefore(modal.firstChild)`), `position:sticky ; top:-10px ;
 margin-left:auto` — elle **reste visible en haut à droite quand la modale défile**. `showModal`
 partitionne les boutons (`cls==='xclose'` → premier, les autres à la suite) et supporte les
@@ -553,10 +569,10 @@ déclenche `endTurn()`.
 3. Chaque monstre vivant joue (`monsterAct` : peut frapper un sbire adjacent si le joueur
    n'est pas à portée) — interrompu si le joueur meurt.
 4. `tickMonsterStatuses` sur chaque monstre.
-5. Statuts joueur : brûlure (4 %), poison (3 %) — mort → `gameOver` ; décrément curse/def/rage/slow.
+5. Statuts joueur : brûlure (4 %), poison (3 %) — chute → `heroFell` (§12) ; décrément curse/def/rage/slow.
    **Héros en réserve** : leurs malus tiquent aussi (mêmes formules, messages « en réserve »,
-   décrément burn/poison/curse/def/rage/slow/stun) ; un héros qui y succombe **quitte l'équipe**
-   (retrait + `syncMana()`), sans interrompre le tour.
+   décrément burn/poison/curse/def/rage/slow/stun) ; un héros qui y succombe **tombe KO**
+   (hp 0, réanimable par la 🕯️ Potion de Résurrection) sans interrompre le tour.
 6. Régén (`syncMana()` d'abord) : +1 mana du **réservoir commun** tous les 2 tours ;
    +1 PV tous les 3 tours (2 avec étoile) ; +1 mana/tour si le héros actif est archer ;
    +1 mana/tour si plume.
@@ -602,7 +618,7 @@ Marcher sur le portail ouvert → modale d'arme (`offerWeapon`) → à sa fermet
 **Format v5 (schéma exact)** :
 ```json
 { "v":5, "floor":N, "savedAt":ms,
-  "startCls":"mage", "fragments":N, "evoTokens":N, "activeIdx":N, "mana":N,
+  "startCls":"mage", "fragments":N, "evoTokens":N, "activeIdx":N, "mana":N, "reviveReady":N,
   "team":[ { "cls":"mage", "level":N, "xp":N, "hp":N, "maxhp":N, "mp":N, "maxmp":N,
              "skills":[{"id":"m1","up":N}, …], "weapon":{name,flat,pct,epic,floor,spec,cls,lvl}|null,
              "evo":"mfeu"|null, "artifacts":[{"id":"griffe","lvl":N}, …] ≤2 } ],
@@ -619,7 +635,9 @@ format ids bruts et artéfacts de membres en ids → convertis en `{id, lvl:1}`,
 **v2** (équipe, sans sac) et **v1** (héros solo dans `player`) = migrations automatiques.
 Armes sans `lvl` → 1, sans `cls` → classe du membre. Validation : membres avec classe connue,
 ids de compétences recherchés dans le pool (base + évolution), rangs bornés [0,5], PV bornés
-[1,max], étage borné [0,250], niveaux bornés [1,8], ids d'artefacts connus, ≤ 4 membres.
+[0,max] (**0 = héros KO**, réanimable — le héros actif sauvegardé KO cède la tête au premier
+vivant), étage borné [0,250], niveaux bornés [1,8], ids d'artefacts connus, ≤ 4 membres.
+`reviveReady` (0 si absent : potion utilisable immédiatement).
 Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
 
 ## 23. Interface & raccourcis
@@ -709,7 +727,8 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/team.js` | archer, recrues, XP individuels, évolutions, onglet équipe, chaînes de modales |
 | `/tmp/opencode/pool.js` | **lot 8** : réservoir de mana partagé (somme, sorts, recrues, niveaux, larme, potion, descente, renvoi), icônes d'équipe cliquables, Levée des Morts (2 sbires max, ttl 15, monstres vs sbires, perte à la descente), affinités élémentaires (cycle + maîtrise) |
 | `/tmp/opencode/lot9.js` | **lot 9** : niveau d'arme toujours visible (`NIV x/8`), cartes ouvertes (≥ 55 % de sol, tout reachable), portail aléatoire (≥ 18 cases, moitiés mixtes), attaque de base au clic gauche (portées par classe, 0 mana, brûlante au contact seulement), transparence de la barre de sorts |
-| `/tmp/opencode/buffs.js` | **lot 10** : transmission des buffs au changement de héros (rage/def/dodge, durée max, consommés), malus non transmis, tic des malus en réserve (poison/brûlure, mort → retrait de l'équipe) |
+| `/tmp/opencode/buffs.js` | **lot 10** : transmission des buffs au changement de héros (rage/def/dodge, durée max, consommés), malus non transmis, tic des malus en réserve (poison/brûlure, chute → KO) |
+| `/tmp/opencode/revive.js` | **lot 11** : défaite uniquement si toute l'équipe tombe (heroFell, KO dans l'équipe, icônes/onglet grisés), Potion de Résurrection (1 de chaque ingrédient, 50 % PV, délai 5 étages, verrou dans le labo), save/load avec héros KO + délai |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |
@@ -733,5 +752,6 @@ relancer les suites (sinon on teste du code périmé).
 ---
 
 *Document généré le 16/12/2026 — reflète exactement `index.html` en l'état (jeu complet :
-4 classes, 32 évolutions, équipe de 4 au mana partagé, sbires du Nécromancien, affinités
-élémentaires, attaque de base au clic gauche, artéfacts, potions, sauvegarde v5).*
+4 classes, 32 évolutions, équipe de 4 au mana partagé, défaite collective + résurrection,
+sbires du Nécromancien, affinités élémentaires, attaque de base au clic gauche, artéfacts,
+potions, sauvegarde v5).*

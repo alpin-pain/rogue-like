@@ -52,8 +52,11 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
   les XP ; chacun garde son niveau, ses XP, ses compétences, son arme et ses artéfacts.
   **Les buffs suivent le flambeau** : Rage, Bouclier et Esquive de l'ancien meneur se transmettent
   au nouveau (durée la plus longue gardée). Les malus (poison, brûlure…) restent sur leur
-  victime — et **s'appliquent même en réserve** à chaque tour : un héros empoisonné peut y
-  succomber et quitter l'équipe. Vous pouvez aussi **renvoyer** un héros.
+  victime — et **s'appliquent même en réserve** à chaque tour. Vous pouvez aussi **renvoyer** un héros.
+- **💀 Défaite collective** : quand le héros actif tombe, le premier héros encore debout **prend
+  automatiquement la tête** — la partie ne s'achève que si **toute l'équipe** est morte. Les
+  héros tombés restent dans l'équipe (icône grisée 💀, impossibles à activer) en attendant
+  d'être réanimés par la **🕯️ Potion de Résurrection**.
 - **💙 Mana partagé** : un **seul réservoir pour toute l'équipe**. Sa capacité est la somme des
   réserves de mana max des membres — elle grandit quand ils montent en niveau, évoluent ou s'équipent
   d'une 💙 Larme de Sorcier, et une recrue y apporte son mana. Tous les héros lancent leurs sorts
@@ -109,6 +112,9 @@ poche) — on voit tout d'un coup d'œil :
 - 🧪 **Potion de Soin** (2 🌿) : +35 % PV — 💙 **Potion de Mana** (2 ❄️) : +50 % du réservoir de mana
 - ✨ **Élixir Purifiant** (🌿+🍄) : retire poison/brûlure/malédiction, +10 % PV
 - 💢 **Philtre de Furie** (🔥+🦴) : +30 % dégâts (3 tours) — 🛡️ **Breuvage du Bastion** (🦴+✨) : −50 % dégâts subis (3 tours)
+- 🕯️ **Potion de Résurrection** (1 de **chaque** ingrédient 🌿🍄❄️🔥🦴✨) : réanime un héros tombé —
+  il se relève en réserve avec **50 % de ses PV**, malus purgés. **Une utilisation tous les
+  5 étages** (compteur visible dans le labo pendant le rechargement).
 
 ## ⚠ Effets négatifs ennemis
 Certains monstres infligent des malus au héros actif : la **charge furieuse des Orcs** peut

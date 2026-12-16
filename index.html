@@ -575,6 +575,8 @@ const RECIPES = [
   {id:'purifie',  name:'Élixir Purifiant',  emoji:'✨', ing:{herbe:1, champi:1},      desc:'retire poison, brûlure et malédiction, soigne 10% des PV'},
   {id:'force',    name:'Philtre de Furie',  emoji:'💢', ing:{cendre:1, os:1},         desc:'+30% dégâts pendant 3 tours'},
   {id:'bouclier', name:'Breuvage du Bastion', emoji:'🛡️', ing:{os:1, essence:1},     desc:'-50% dégâts subis pendant 3 tours'},
+  {id:'revive',   name:'Potion de Résurrection', emoji:'🕯️', ing:{herbe:1, champi:1, larmeG:1, cendre:1, os:1, essence:1},
+    desc:'réanime un héros tombé (50% PV) — une utilisation tous les 5 étages (il faut 1 de CHAQUE ingrédient)'},
 ];
 
 /* =========================================================================
@@ -590,6 +592,7 @@ const G = {
   modalQueue:[],                             // modales en attente (niveau, recrue, évolution…)
   bag:{artifacts:[], weapons:[], ing:{}},   // butin : artefacts + armes non équipés + ingrédients
   potions:{},                                // potions fabriquées (id → quantité)
+  reviveReady:0,                             // 🕯️ étage à partir duquel la Potion de Résurrection est réutilisable
   monsters:[],
   map:null, explored:null, exit:null, exitLocked:false,
   pendingLevels:0, floats:[], keys:{},
@@ -887,16 +890,18 @@ function updateHUD(){
   $('weaponLine').textContent=p.weapon
     ? '🗡 '+p.weapon.name+' ('+weaponStatLine(p.weapon)+')'
     : 'Mains nues';
-  /* icônes d'équipe sous les boutons : cliquer sur un héros le rend actif */
+  /* icônes d'équipe sous les boutons : cliquer sur un héros le rend actif
+     (un héros KO apparaît grisé, sans clic) */
   const tl=$('teamLine'), ai=G.team.indexOf(p);
   tl.innerHTML='';
   G.team.forEach((m,i)=>{
+    const ko=m.hp<=0;
     const s=document.createElement('span');
     s.textContent=m.emoji;
-    s.title=m.name+(i===ai? ' (héros actif)':' — cliquez pour prendre la tête de l\'équipe');
-    s.style.cssText='font-size:24px; margin-right:8px; cursor:'+(i===ai?'default':'pointer')+';'
-      +' opacity:'+(i===ai?1:.55)+';'+(i===ai? ' color:#ffd54f;':'');
-    if(i!==ai) s.onclick=()=>{ if(G.state==='play') setActive(i); };
+    s.title=m.name+(ko? ' — 💀 KO (Potion de Résurrection pour le ranimer)':(i===ai? ' (héros actif)':' — cliquez pour prendre la tête de l\'équipe'));
+    s.style.cssText='font-size:24px; margin-right:8px; cursor:'+(i===ai||ko?'default':'pointer')+';'
+      +' opacity:'+(ko?0.3:(i===ai?1:.55))+';'+(ko?' filter:grayscale(1);':'')+(i===ai? ' color:#ffd54f;':'');
+    if(i!==ai && !ko) s.onclick=()=>{ if(G.state==='play') setActive(i); };
     tl.appendChild(s);
   });
   tl.style.color=G.evoTokens>0? '#ffd54f':'';
@@ -1173,12 +1178,12 @@ function showTeamModal(){
     (sa capacité est la somme des réserves de chacun).</p>`;
   const buttons=[];
   G.team.forEach((m,i)=>{
-    const actif=m===G.player;
+    const actif=m===G.player, ko=m.hp<=0;
     html+=`<p style="${actif?'color:#ffd54f':'color:#cfc7b0'}">${actif?'▶ ':''}${m.emoji} <b>${m.name}</b>
       ${m.evo? '<i style="color:#ce93d8">('+CLASSES[m.cls].name+' évolué)</i>':'('+CLASSES[m.cls].name+')'}
-      — niveau ${m.level} • ${m.hp}/${m.maxhp} PV • réservoir mana +${m.maxmp} • XP ${m.xp}/${xpNext(m.level)}
+      — niveau ${m.level} • ${m.hp}/${m.maxhp} PV${ko? ' — <b style="color:#ef5350">💀 KO</b>':''} • réservoir mana +${m.maxmp} • XP ${m.xp}/${xpNext(m.level)}
       ${m.weapon? ' • 🗡 '+m.weapon.name:''} • ${m.skills.length} comp.</p>`;
-    if(!actif){
+    if(!actif && !ko){
       buttons.push({label:`▶ Activer ${m.emoji} ${m.name} <span class="sub">prend la tête de l'équipe et gagne les XP</span>`,
         cb:()=>{ setActive(i); }});
     }
@@ -1199,7 +1204,7 @@ function showTeamModal(){
 }
 function setActive(i){
   const old=G.player, nu=G.team[i];
-  if(!nu || nu===old) return;
+  if(!nu || nu===old || nu.hp<=0) return;   // un héros KO ne peut pas prendre la tête
   /* BUFFS TRANSMIS : les effets positifs de l'ancien héros passent au nouveau
      (on garde la durée la plus longue), puis quittent l'ancien.
      Les malus (poison, brûlure, malédiction…) restent sur celui qui les porte. */
@@ -1225,10 +1230,11 @@ function dismissMember(i){
   const wasActive=G.player===m;
   G.team.splice(i,1);
   if(wasActive){
-    const nu=G.team[0];
+    const nu=G.team.find(x=>x.hp>0) || G.team[0];
     nu.x=m.x; nu.y=m.y; nu.face=m.face.slice();
     G.player=nu;
     computeVisible();
+    if(nu.hp<=0){ syncMana(); log(`👋 ${m.emoji} ${m.name} quitte l'équipe… il ne reste personne pour continuer.`,'#8d8d99'); gameOver(); return; }
   }
   log(`👋 ${m.emoji} ${m.name} quitte l'équipe et s'en retourne au royaume.`, '#8d8d99');
   syncMana(); // son départ réduit la capacité du réservoir commun
@@ -1304,7 +1310,12 @@ function showLaboModal(){
     buttons.push({raw:`<p>${r.emoji} <b>${r.name}</b>${owned? ` — <span style="color:#9ccc65">en poche : ${owned}</span>`:''} — ${r.desc}<br>
       <span style="color:#8d8d99">Ingrédients : ${need}${can?'':' — ⚠ insuffisants'}</span></p>`});
     buttons.push({label:`⚗️ Fabriquer ${r.emoji} ${r.name}`, cb:()=>{ craftPotion(r.id); showLaboModal(); }});
-    if(owned>0) buttons.push({label:`Boire ${r.emoji} ${r.name} (${owned} en poche)`, cb:()=>{ usePotion(r.id); }});
+    if(owned>0){
+      const lock=(r.id==='revive' && G.floor<G.reviveReady);
+      buttons.push({label:(lock? `🔒 ${r.emoji} ${r.name} — réutilisable à l'étage ${G.reviveReady}`
+                               : `Boire ${r.emoji} ${r.name} (${owned} en poche)`),
+        cb:()=>{ usePotion(r.id); }});
+    }
   });
   buttons.push({label:'✖', cls:'xclose', cb:()=>{}});
   showModal(html, buttons);
@@ -1402,6 +1413,17 @@ function craftPotion(id){
 function usePotion(id){
   const r=RECIPES.find(x=>x.id===id); if(!r || (G.potions[id]||0)<=0) return;
   const p=G.player;
+  /* 🕯️ Potion de Résurrection : validée AVANT consommation (délai 5 étages) */
+  if(id==='revive'){
+    if(G.floor<G.reviveReady){
+      log(`🕯️ La Potion de Résurrection n'est pas prête : réutilisable à partir de l'étage ${G.reviveReady} (vous êtes à l'étage ${G.floor}).`,'#ef5350');
+      return;
+    }
+    const kos=G.team.filter(m=>m.hp<=0);
+    if(!kos.length){ log('🕯️ Aucun héros tombé à réanimer — toute l\'équipe est debout !','#8d8d99'); return; }
+    chooseReviveHero(kos);
+    return;
+  }
   G.potions[id]--;
   switch(id){
     case 'soin':    healPlayer(Math.round(p.maxhp*0.35)); break;
@@ -1411,6 +1433,28 @@ function usePotion(id){
     case 'bouclier':p.statuses.def=3; log('🛡 Breuvage du Bastion : -50% dégâts subis (3t).','#90caf9'); break;
   }
   updateHUD();
+}
+
+/* ---------- 🕯️ Résurrection : choisir le héros tombé à réveiller ---------- */
+function chooseReviveHero(kos){
+  const buttons=[];
+  kos.forEach(m=>{
+    buttons.push({label:`🕯️ Réanimer ${m.emoji} ${m.name} <span class="sub">niveau ${m.level} • ${m.maxhp} PV max — se relève à 50% PV</span>`,
+      cb:()=>{
+        if((G.potions.revive||0)<=0) return;
+        G.potions.revive--;
+        G.reviveReady=G.floor+5;               // une utilisation tous les 5 étages
+        m.hp=Math.round(m.maxhp*0.5);
+        m.statuses={burn:0,curse:0,def:0,rage:0,dodge:0,poison:0,stun:0,slow:0};
+        log(`🕯️ RÉSURRECTION : ${m.emoji} ${m.name} se relève avec ${m.hp}/${m.maxhp} PV ! Prochaine utilisation possible à l'étage ${G.reviveReady}.`,'#ffd54f');
+        floatText(m.x,m.y,'RÉANIMÉ !','#ffd54f');
+        updateHUD();
+      }});
+  });
+  buttons.push({label:'✖', cls:'xclose', cb:()=>{}});
+  showModal(`<h2>🕯️ Potion de Résurrection</h2>
+    <p>Quel héros faut-il réveiller ? Il reviendra en réserve avec <b>50 % de ses PV max</b>,
+    débarrassé de ses malus.</p>`, buttons);
 }
 
 /* =========================================================================
@@ -1711,7 +1755,7 @@ function hurtPlayer(amount, type, srcName){
   floatText(p.x,p.y,'-'+dmg,'#ff5252');
   const ti=TYPE_INFO[type]||TYPE_INFO.normal;
   log(`${srcName} vous touche : ${dmg} dgts (${ti.name}).`, '#ef5350');
-  if(p.hp<=0) gameOver();
+  if(p.hp<=0) heroFell();
 }
 function monsterRangedAttack(m, mult=1){
   const t=m.def.rtype||'normal';
@@ -1940,25 +1984,24 @@ function endTurn(){
     p.hp-=dmg; p.statuses.burn--;
     floatText(p.x,p.y,'-'+dmg,'#ff7043');
     log(`🔥 Brûlure : ${dmg} dgts.`,'#ff7043');
-    if(p.hp<=0){ gameOver(); return; }
+    if(p.hp<=0){ heroFell(); return; }
   }
   if(p.statuses.poison>0){
     const dmg=Math.max(1,Math.round(p.maxhp*0.03));
     p.hp-=dmg; p.statuses.poison--;
     floatText(p.x,p.y,'-'+dmg,'#9ccc65');
     log(`☠ Poison : ${dmg} dgts.`,'#9ccc65');
-    if(p.hp<=0){ gameOver(); return; }
+    if(p.hp<=0){ heroFell(); return; }
   }
   if(p.statuses.curse>0) p.statuses.curse--;
   if(p.statuses.def>0)  p.statuses.def--;
   if(p.statuses.rage>0) p.statuses.rage--;
   if(p.statuses.slow>0) p.statuses.slow--;
   /* malus des héros EN RÉSERVE : ils tiquent aussi (brûlure, poison, malédiction…) ;
-     un héros peut y succomber et quitter l'équipe — les buffs, eux, ont été
-     transmis au moment du changement de héros actif */
-  for(let ti=G.team.length-1; ti>=0; ti--){
-    const m=G.team[ti];
-    if(m===G.player) continue;
+     un héros qui y succombe tombe KO (réanimable par la 🕯️ Potion de Résurrection),
+     il ne quitte plus l'équipe */
+  for(const m of G.team){
+    if(m===G.player || m.hp<=0) continue;
     if(m.statuses.burn>0){
       const dmg=Math.max(1,Math.round(m.maxhp*0.04));
       m.hp-=dmg; m.statuses.burn--;
@@ -1975,9 +2018,8 @@ function endTurn(){
     if(m.statuses.slow>0)  m.statuses.slow--;
     if(m.statuses.stun>0)  m.statuses.stun--;
     if(m.hp<=0){
-      G.team.splice(ti,1);
-      log(`💀 ${m.emoji} ${m.name} succombe à ses blessures en réserve et quitte l'équipe…`,'#ef5350');
-      syncMana();
+      m.hp=0;
+      log(`💀 ${m.emoji} ${m.name} tombe KO en réserve — une 🕯️ Potion de Résurrection peut le ranimer.`,'#ef5350');
     }
   }
   /* régén douce : +1 mana tous les 2 tours, +1 PV tous les 3 tours
@@ -2084,6 +2126,7 @@ function serializeGame(){
     startCls:G.startCls, fragments:G.fragments, evoTokens:G.evoTokens,
     activeIdx:clamp(G.team.indexOf(G.player),0,TEAM_MAX-1),
     mana:Math.round(G.mana||0),          // réservoir de mana partagé (v5)
+    reviveReady:G.reviveReady||0,        // 🕯️ étage de réutilisation de la Potion de Résurrection
     team:G.team.map(serializeMember),
     bag:{ artifacts:G.bag.artifacts.map(a=>({id:a.id, lvl:a.lvl||1})),
           weapons:(G.bag.weapons||[]).slice(),
@@ -2131,7 +2174,7 @@ function loadMember(sm){
     p.evo=e.id; p.name=e.name; p.emoji=e.emoji; p.atk+=e.batk;
   }
   p.maxhp=Math.max(1, sm.maxhp|0)||p.maxhp;
-  p.hp=clamp(Math.round(sm.hp||p.maxhp), 1, p.maxhp);
+  p.hp=clamp(Math.round(typeof sm.hp==='number'? sm.hp : p.maxhp), 0, p.maxhp); // 0 = héros KO (réanimable)
   p.maxmp=Math.max(1, sm.maxmp|0)||p.maxmp;
   p.mp=clamp(Math.round(sm.mp||p.maxmp), 0, p.maxmp);
   const pool=skillPool(p);
@@ -2198,6 +2241,15 @@ function loadGame(data){
   syncMana();
   G.minions=[];
   G.lastSlain=null;
+  G.reviveReady=clamp(data.reviveReady|0, 0, 260);
+  /* le héros actif sauvegardé peut être KO (hp 0) → le premier vivant prend la tête */
+  if(G.player.hp<=0){
+    const alive=G.team.filter(m=>m.hp>0);
+    if(alive.length){
+      alive[0].x=G.player.x; alive[0].y=G.player.y; alive[0].face=G.player.face.slice();
+      G.player=alive[0];
+    }
+  }
   G.state='play'; modalOpen=false; overlay.style.display='none';
   $('hud').style.display='block';
   $('skillbar').style.display='flex';
@@ -2218,11 +2270,28 @@ function showSaveError(){
 /* =========================================================================
    FIN DE PARTIE
    ========================================================================= */
+/* ---------- Le héros actif tombe : s'il reste des vivants, l'un prend la tête ;
+   l'écran de défaite n'apparaît que si TOUTE l'équipe est morte ---------- */
+function heroFell(){
+  const p=G.player;
+  p.hp=0;
+  floatText(p.x,p.y,'💀 KO','#ef5350');
+  const alive=G.team.filter(m=>m.hp>0);
+  if(!alive.length){ gameOver(); return; }
+  const nu=alive[0];
+  nu.x=p.x; nu.y=p.y; nu.face=p.face.slice();
+  G.player=nu;
+  log(`💀 ${p.emoji} ${p.name} s'effondre… ${nu.emoji} ${nu.name} prend la tête ! (${alive.length} héros debout — 🕯️ Potion de Résurrection pour ranimer les tombés.)`,'#ef5350');
+  computeVisible();
+  updateHUD();
+}
 function gameOver(){
   G.state='dead';
   showModal(`<h1>☠ VOUS ÊTES TOMBÉ</h1>
     <p>Le chaos vous a consumé à l'<b>étage ${G.floor}</b>, au niveau ${G.player.level}.</p>
-    <p>${G.player.emoji} ${G.player.name} — ${G.turn} tours de combat.</p>`,
+    <p>${G.player.emoji} ${G.player.name} — ${G.turn} tours de combat.</p>
+    <p style="color:#8d8d99">Toute l'équipe a péri. Une 🕯️ Potion de Résurrection aurait pu
+    renverser le sort…</p>`,
     [{label:'🔄 Recommencer une partie', cb:()=>location.reload()}]);
 }
 function winGame(){
@@ -2383,6 +2452,7 @@ function startGame(clsId){
   G.player=p; G.team=[p]; G.startCls=clsId;
   G.fragments=0; G.evoTokens=0; G.modalQueue=[];
   G.mana=p.mp; syncMana();               // réservoir de mana partagé
+  G.reviveReady=0;                        // 🕯️ Potion de Résurrection utilisable dès le départ
   G.minions=[]; G.lastSlain=null;
   G.bag={artifacts:[], weapons:[], ing:{}}; G.potions={};
   G.floor=0; G.turn=0; G.pendingLevels=0;
