@@ -78,10 +78,25 @@
   #log div { opacity:.92; }
   #log .old { opacity:.45; }
 
-  /* ---------- Aide (bas droite) ---------- */
+  /* ---------- Aide (bas droite, repliable) ---------- */
   #help {
     position:fixed; bottom:10px; right:12px; font-size:11px; color:#8d8d99; z-index:10;
     text-align:right; line-height:1.5; text-shadow:1px 1px 2px #000;
+  }
+  #helpToggle {
+    display:inline-block; cursor:pointer; color:#ffd54f; font-weight:bold;
+    background:rgba(20,16,28,.9); border:1px solid #6b5b3e; border-radius:6px;
+    padding:4px 12px; user-select:none;
+  }
+  #helpToggle:hover { border-color:#ffd54f; }
+  #helpBody {
+    max-height:0; overflow:hidden;                /* repliée par défaut */
+    transition:max-height .25s ease, margin-top .25s ease;
+    margin-top:0;
+  }
+  #helpBodyInner {
+    margin-top:6px; background:rgba(20,16,28,.85); border:1px solid #3a3450;
+    border-radius:6px; padding:8px 12px;
   }
 
   /* ---------- Modales ---------- */
@@ -150,13 +165,16 @@
 <div id="skillbar" style="display:none"></div>
 <div id="log"></div>
 <div id="help" style="display:none">
-  <b>ZQSD / WASD / Flèches</b> : se déplacer & frapper<br>
-  <b>1-7</b> : compétences &nbsp;•&nbsp; <b>clic gauche sur un monstre</b> : attaque de base (0 mana, portée de la classe) &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
-  <b>🡒 flèche rouge</b> (tous les 3 tours) : monstre le plus proche<br>
-  <b>T / bouton 👥</b> : équipe — héros actif, recrues, évolutions<br>
-  <b>icônes d'équipe</b> (sous 🧪) : changer de héros actif • 💙 mana partagé par toute l'équipe<br>
-  <b>P / bouton 🧪</b> : armes, artéfacts, fusions + potions (fermeture par la croix ✖)<br>
-  tuez <b>tous</b> les monstres pour ouvrir le <b>portail violet</b>
+  <div id="helpToggle">❓ Aide ▾</div>
+  <div id="helpBody"><div id="helpBodyInner">
+    <b>ZQSD / WASD / Flèches</b> : se déplacer & frapper<br>
+    <b>1-7</b> : compétences &nbsp;•&nbsp; <b>clic gauche sur un monstre</b> : attaque de base (0 mana, portée de la classe) &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
+    <b>🡒 flèche rouge</b> (tous les 3 tours) : monstre le plus proche<br>
+    <b>T / bouton 👥</b> : équipe — héros actif, recrues, évolutions<br>
+    <b>icônes d'équipe</b> (sous 🧪) : changer de héros actif • 💙 mana partagé par toute l'équipe • 💀 défaite seulement si toute l'équipe tombe<br>
+    <b>P / bouton 🧪</b> : armes, artéfacts, fusions + potions (🕯️ Résurrection : 1 de chaque ingrédient, 1 utilisation / 5 étages)<br>
+    tuez <b>tous</b> les monstres pour ouvrir le <b>portail violet</b>
+  </div></div>
 </div>
 
 <div id="overlay"><div id="modal"></div></div>
@@ -2484,6 +2502,18 @@ $('saveBtn').onclick=()=>{ saveToFile(); };
 $('teamBtn').onclick=()=>{ showTeamModal(); };
 $('laboBtn').onclick=()=>{ showLaboModal(); };
 cv.addEventListener('click', handleCanvasClick);   // attaque de base au clic gauche
+
+/* ---------- Aide repliable (bas droite) : le panneau se baisse et s'ouvre ---------- */
+let helpOpen=false;
+function toggleHelp(){
+  helpOpen=!helpOpen;
+  $('helpBody').style.maxHeight = helpOpen? '260px':'0';
+  $('helpBody').style.marginTop = helpOpen? '6px':'0';
+  $('helpToggle').textContent = helpOpen? '❓ Aide ▴' : '❓ Aide ▾';
+  try{ localStorage.setItem('aide-ouverte', helpOpen? '1':'0'); }catch(e){}
+}
+$('helpToggle').onclick=toggleHelp;
+try{ if(localStorage.getItem('aide-ouverte')==='1') toggleHelp(); }catch(e){} // préférence mémorisée
 $('loadFile').addEventListener('change', e=>{
   const f=e.target.files && e.target.files[0];
   e.target.value='';

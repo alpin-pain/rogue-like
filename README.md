@@ -17,6 +17,9 @@ Descendre les **250 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 | souris | **Icônes d'équipe** (sous les boutons du Labo) : changer de héros actif |
 | P | 🧪 Labo & Sac : armes, artéfacts, fusions + potions (fermeture par la croix ✖) |
 
+💡 En jeu, le texte d'aide en bas à droite est **repliable** : cliquez sur **❓ Aide** pour
+déplier les raccourcis (l'état est mémorisé d'une partie à l'autre).
+
 ## 💾 Sauvegarde / 📂 Continuer
 - **Bouton 💾 Sauvegarder** (dans le panneau en haut à droite) : télécharge un fichier
   `royaumes-du-chaos-etage-X-niv-Y.json` sur votre ordinateur **et** garde une copie dans le navigateur.
