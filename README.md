@@ -10,7 +10,7 @@ Descendre les **250 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 | Touche | Action |
 |---|---|
 | ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) |
-| **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée de la classe : mage/archer 5 cases, épeiste 3, tank 2 |
+| **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée du héros : mage/archer 5 cases, épeiste 3, tank 2 • 🎯 Sniper **7** • 🤠 Cowboy **3** |
 | 1 à 7 | Lancer une compétence (cible automatiquement l'ennemi visible le plus proche à portée) |
 | Espace | Attendre un tour |
 | T | Onglet 👥 Équipe (héros actif, recrues, renvoi, évolutions) |
@@ -38,13 +38,17 @@ d'une partie à l'autre ; le journal continue d'enregistrer les messages même r
 - 🛡️ **Tank** — muraille : murs de pierre, soins, dégâts modérés ; **très peu de mana (25)**, portée max 2.
 - ⚔️ **Épeiste** — dégâts rapides au corps à corps, esquive, *passif : vole 15 % des dégâts infligés* ; mana restreint (40), portée max 3.
 - 🏹 **Archer** — flèches jusqu'à 5 cases, esquive ; *passif : +1 mana par tour*. Mana 50.
+  - 🎯 **Sniper** (évolution) — tireur d'élite : **toutes ses attaques à 7 cases** (Camouflage : 5)
+    et **vision accrue** (12 cases au lieu de 9).
+  - 🤠 **Cowboy** (évolution) — combat rapproché : **toutes ses attaques à 2 cases** (Coup de
+    Revolver : 3), attaque de base réduite à 3 cases.
 
 ### ⚙ Spécialités des attaques
 Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 ⚔ dégâts ciblés • ⚔ attaque de zone • 💥 dégâts lourds (x2 si cible affaiblie) • 🕸 effet de statut
 (gel, immobilisation, étourdissement, brûlure) • 💫 buff/soin du héros • 🩸 vol de vie •
-🎯 perforante (ignore les résistances) • 🏹 **longue portée** (plafond par classe : mage 5, archer 5,
-épeiste 3, tank 2). Les compétences acquises via une **évolution de classe** sont liées à leur voie
+🎯 perforante (ignore les résistances) • 🏹 **longue portée** (plafond par héros : mage 5, archer 5,
+épeiste 3, tank 2, 🎯 Sniper 7, 🤠 Cowboy 3). Les compétences acquises via une **évolution de classe** sont liées à leur voie
 (« — voie Mage de Feu », etc.).
 
 ## 👥 Équipe (max 4 héros)

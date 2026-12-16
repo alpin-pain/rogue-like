@@ -135,6 +135,8 @@ los(x0,y0,x1,y1) : Bresenham ; renvoie false si un mur (map=1) est traversé
 
 **Plafonds de longue portée** (`RANGE_CAP`) : mage 5, archer 5, epeiste 3, tank 2.
 Aucune compétence ne dépasse son plafond ; chaque classe possède au moins une attaque à son plafond.
+**Overrides d'évolution** (`baseRange(p)`) : 🎯 Sniper → **7**, 🤠 Cowboy → **3** (attaque de base
+et plafond d'affichage `skillSpec`) ; **vision** (`visRadius(p)`) : Sniper → **12** au lieu de 9.
 
 ## 7. Compétences de base (4 × 7)
 
@@ -193,7 +195,7 @@ Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés 
 ### ⚙ Spécialités affichées (sous la ligne d'amélioration, dans la barre de sorts)
 
 `skillSpec(sk)` dérive l'étiquette, dans cet ordre de priorité :
-1. `(range||1) >= RANGE_CAP[classe]` → `🏹 Longue portée (max N cases)`
+1. `(range||1) >= baseRange(joueur actif)` → `🏹 Longue portée (max N cases)`
 2. execute → `💥 Dégâts lourds (x2 si cible affaiblie)`
 3. aoe/splash2/multi3 → `⚔ Attaque de zone`
 4. slow/root/stun/burn → `🕸 Effet de statut`
@@ -286,8 +288,8 @@ mousq 🎺 Mousquetaire (10/0/1) · sniper 🎯 (0/0/3) · cowboy 🤠 (10/0/2).
 - atenebres : an1 Flèche Vampirique (noire,14,4,18,drain) · an2 Pluie Noire (noire,20,3,15,aoe) · an3 Tir du Vide (noire,20,4,23,execute)
 - aesprit : as1 Flèche Spectrale (esprit,16,5,21,pierce) · as2 Murmure du Chasseur (esprit,12,4,14,slow) · as3 Communion Sauvage (esprit,16,4,17,drain)
 - mousq : am1 Tir de Mousquet (normal,14,5,24,pierce) · am2 Baïonnette (normal,12,1,13,multi2) · am3 Poudre Noire (feu,20,3,17,aoe)
-- sniper : asn1 Tir Perforant (normal,22,5,32,pierce) · asn2 Visée Parfaite (normal,20,5,24,execute) · asn3 Camouflage (air,10,3,12,dodge)
-- cowboy : ac1 Tir Rapide (normal,18,3,12,multi3) · ac2 Lasso (terre,12,3,12,root) · ac3 Coup de Revolver (noire,18,4,22,execute)
+- sniper : asn1 Tir Perforant (normal,22,7,32,pierce) · asn2 Visée Parfaite (normal,20,7,24,execute) · asn3 Camouflage (air,10,5,12,dodge)
+- cowboy : ac1 Tir Rapide (normal,18,2,12,multi3) · ac2 Lasso (terre,12,2,12,root) · ac3 Coup de Revolver (noire,18,3,22,execute)
 
 ## 9. Monstres
 
@@ -555,7 +557,7 @@ dégâts sur monstre = max(1, round(montant × typeMult(type, nature))) [pierce 
 ```
 Corps à corps = marcher sur un monstre (`playerMelee`). **Attaque de base au clic gauche**
 (`handleCanvasClick` sur le canvas) : clic sur un monstre **visible** avec LOS, à portée
-`RANGE_CAP[cls]` (mage/archer 5, épeiste 3, tank 2) → `playerMelee` (dégâts = `playerAtk()`,
+`baseRange(p)` (mage/archer 5, épeiste 3, tank 2, 🎯 Sniper 7, 🤠 Cowboy 3) → `playerMelee` (dégâts = `playerAtk()`,
 **0 mana**, tour consommé, regard tourné vers la cible) ; hors de portée/invisible → refus
 sans consommer le tour. L'arme 🔥 Brûlante n'enflamme la cible qu'**au contact** (cheb ≤ 1).
 Lancer un sort ou se déplacer
@@ -578,7 +580,7 @@ déclenche `endTurn()`.
    +1 mana/tour si plume.
 7. Recharges des compétences du héros actif (`cool--`).
 8. Anti-blocage (§11).
-9. `computeVisible` (rayon `VISR=9`, disque + LOS ; `explored` persiste).
+9. `computeVisible` (rayon `visRadius(p)` — 9 par défaut, **12 pour le 🎯 Sniper** — disque + LOS ; `explored` persiste).
 10. Boussole (tous les 3 tours) : flèche vers le monstre vivant le plus proche (rouge #ff8a80)
    ou vers la sortie si portail ouvert (violet #ce93d8) ; `{dx, dy, dist, life:1.4}`, fondu
    `life −= 0,006` par frame de rendu.
@@ -735,6 +737,7 @@ simulant `el.onclick()` des boutons.
 | `/tmp/opencode/buffs.js` | **lot 10** : transmission des buffs au changement de héros (rage/def/dodge, durée max, consommés), malus non transmis, tic des malus en réserve (poison/brûlure, chute → KO) |
 | `/tmp/opencode/revive.js` | **lot 11** : défaite uniquement si toute l'équipe tombe (heroFell, KO dans l'équipe, icônes/onglet grisés), Potion de Résurrection (1 de chaque ingrédient, 50 % PV, délai 5 étages, verrou dans le labo), save/load avec héros KO + délai |
 | `/tmp/opencode/helpui.js` | **lots 12-13** : panneaux repliables — aide (❓, 0→260 px) et journal (📜, 0→170 px, messages accumulés replié), préférences localStorage restaurées, affichage en partie |
+| `/tmp/opencode/ranges.js` | **lot 14** : portées Sniper (compétences 7/7/5, base 7, vision 12) et Cowboy (2/2/3, base 3), autres classes intactes, tir réel à 7 cases, rechargement d'une sauvegarde avec compétences déjà débloquées (définitions relues) |
 | `/tmp/opencode/loot.js` | mana, portées, spécialités, XP, armes, artefacts, potions, statuts négatifs, recettes/boutons adjacents du labo, save v5 + migrations v3/v2 |
 | `/tmp/opencode/fuse.js` | fusions d'artefacts et d'armes (règles, max 8, effets ×niveau), inventaire d'armes (échanges, classes), croix ✖ du labo (premier bouton), save |
 | `/tmp/opencode/balance.js` | simulations de combat par classe (Fragment/Dieu) |

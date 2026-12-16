@@ -179,7 +179,7 @@
   <div id="helpToggle">❓ Aide ▾</div>
   <div id="helpBody"><div id="helpBodyInner">
     <b>ZQSD / WASD / Flèches</b> : se déplacer & frapper<br>
-    <b>1-7</b> : compétences &nbsp;•&nbsp; <b>clic gauche sur un monstre</b> : attaque de base (0 mana, portée de la classe) &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
+    <b>1-7</b> : compétences &nbsp;•&nbsp; <b>clic gauche sur un monstre</b> : attaque de base (0 mana, portée du héros — 🎯 Sniper : 7 cases) &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
     <b>🡒 flèche rouge</b> (tous les 3 tours) : monstre le plus proche<br>
     <b>T / bouton 👥</b> : équipe — héros actif, recrues, évolutions<br>
     <b>icônes d'équipe</b> (sous 🧪) : changer de héros actif • 💙 mana partagé par toute l'équipe • 💀 défaite seulement si toute l'équipe tombe<br>
@@ -475,16 +475,16 @@ const EVOLUTIONS = {
         {id:'am1', name:'Tir de Mousquet',     type:'normal',  mana:14, range:5, dmg:24, effect:'pierce',  desc:'Balle de plomb, ignore les résistances.'},
         {id:'am2', name:'Baïonnette',          type:'normal',  mana:12, range:1, dmg:13, effect:'multi2',  desc:'Deux coups de baïonnette.'},
         {id:'am3', name:'Poudre Noire',        type:'feu',     mana:20, range:3, dmg:17, effect:'aoe',     desc:'Explosion de poudre en zone.'}]},
-    {id:'sniper',   name:'Sniper',             emoji:'🎯', bhp:0,  bmp:0,  batk:3, desc:"Un tir, une mort. Portée exceptionnelle.",
+    {id:'sniper',   name:'Sniper',             emoji:'🎯', bhp:0,  bmp:0,  batk:3, desc:"Un tir, une mort. Portée d'élite (7 cases) et vision accrue.",
       skills:[
-        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:5, dmg:32, effect:'pierce',  desc:'Longue portée maximale, ignore les résistances.'},
-        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:5, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV.'},
-        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:3, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup.'}]},
+        {id:'asn1',name:'Tir Perforant',       type:'normal',  mana:22, range:7, dmg:32, effect:'pierce',  desc:'Portée d\'élite (7 cases), ignore les résistances.'},
+        {id:'asn2',name:'Visée Parfaite',      type:'normal',  mana:20, range:7, dmg:24, effect:'execute', desc:'x2 si la cible est sous 30% PV (7 cases).'},
+        {id:'asn3',name:'Camouflage',          type:'air',     mana:10, range:5, dmg:12, effect:'dodge',   desc:'Tire et esquive le prochain coup.'}]},
     {id:'cowboy',   name:'Cowboy',             emoji:'🤠', bhp:10, bmp:0,  batk:2, desc:'Démons, j\'arrive.',
       skills:[
-        {id:'ac1', name:'Tir Rapide',          type:'normal',  mana:18, range:3, dmg:12, effect:'multi3',  desc:'Trois balles en rafale.'},
-        {id:'ac2', name:'Lasso',               type:'terre',   mana:12, range:3, dmg:12, effect:'root',    desc:'Immobilise 2t.'},
-        {id:'ac3', name:'Coup de Revolver',    type:'noire',   mana:18, range:4, dmg:22, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
+        {id:'ac1', name:'Tir Rapide',          type:'normal',  mana:18, range:2, dmg:12, effect:'multi3',  desc:'Trois balles en rafale, de près.'},
+        {id:'ac2', name:'Lasso',               type:'terre',   mana:12, range:2, dmg:12, effect:'root',    desc:'Immobilise 2t (2 cases).'},
+        {id:'ac3', name:'Coup de Revolver',    type:'noire',   mana:18, range:3, dmg:22, effect:'execute', desc:'x2 si la cible est sous 30% PV.'}]},
   ],
 };
 
@@ -776,10 +776,11 @@ const VISR=9;
 function computeVisible(){
   G.vis=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
   const p=G.player;
-  for(let dy=-VISR;dy<=VISR;dy++)for(let dx=-VISR;dx<=VISR;dx++){
+  const VR=visRadius(p);                    // 🎯 Sniper : vision accrue (12)
+  for(let dy=-VR;dy<=VR;dy++)for(let dx=-VR;dx<=VR;dx++){
     const x=p.x+dx, y=p.y+dy;
     if(x<0||y<0||x>=SIZE||y>=SIZE) continue;
-    if(dx*dx+dy*dy<=VISR*VISR && los(p.x,p.y,x,y)){ G.vis[y][x]=true; G.explored[y][x]=true; }
+    if(dx*dx+dy*dy<=VR*VR && los(p.x,p.y,x,y)){ G.vis[y][x]=true; G.explored[y][x]=true; }
   }
 }
 
@@ -870,8 +871,18 @@ function playerAtk(){
 }
 /* ---------- Spécialités des attaques (affichées sous l'amélioration) ---------- */
 const RANGE_CAP={ mage:5, tank:2, epeiste:3, archer:5 }; // longue portée max par classe
+/* portée d'attaque de base selon l'ÉVOLUTION du héros actif :
+   🎯 Sniper : tire de très loin (7) • 🤠 Cowboy : doit approcher (3) */
+function baseRange(p){
+  if(!p) return 2;
+  if(p.evo==='sniper') return 7;
+  if(p.evo==='cowboy') return 3;
+  return RANGE_CAP[p.cls]||2;
+}
+/* rayon de vision : le 🎯 Sniper voit plus loin (12 cases au lieu de 9) */
+function visRadius(p){ return (p && p.evo==='sniper')? 12 : VISR; }
 function skillSpec(sk){
-  const d=sk.def, cap=RANGE_CAP[G.player? G.player.cls : 'mage']||3;
+  const d=sk.def, cap=baseRange(G.player);
   if((d.range||1)>=cap)                        return `🏹 Longue portée (max ${cap} cases)`;
   if(d.effect==='execute')                     return '💥 Dégâts lourds (x2 si cible affaiblie)';
   if(['aoe','splash2','multi3'].includes(d.effect)) return '⚔ Attaque de zone';
@@ -1612,8 +1623,9 @@ function playerMelee(m){
   }
 }
 
-/* ---------- Attaque de base au CLIC GAUCHE (0 mana, portée de la classe) ----------
-   mage/archer : 5 cases • épeiste : 3 • tank : 2 — dégâts = attaque de base */
+/* ---------- Attaque de base au CLIC GAUCHE (0 mana, portée du héros) ----------
+   mage/archer : 5 cases • épeiste : 3 • tank : 2 • 🎯 Sniper : 7 • 🤠 Cowboy : 3
+   — dégâts = attaque de base */
 let camX=0, camY=0;   // position caméra (globale : utilisée par le clic et la transparence)
 function handleCanvasClick(e){
   if(G.state!=='play') return;
@@ -1626,7 +1638,7 @@ function handleCanvasClick(e){
   const m=monsterAt(tx,ty);
   if(!m) return;
   if(!G.vis[ty] || !G.vis[ty][tx]){ log('👀 Rien de visible à cet endroit.','#8d8d99'); return; }
-  const range=RANGE_CAP[p.cls]||2;
+  const range=baseRange(p);
   if(cheb(m,p)>range || !los(p.x,p.y,m.x,m.y)){
     log(`🎯 ${m.emoji} ${m.name} est hors de portée de l'attaque de base (${range} cases max).`,'#ef5350');
     return;
