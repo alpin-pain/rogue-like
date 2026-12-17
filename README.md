@@ -4,14 +4,15 @@ Un roguelike médiéval 2D jouable dans le navigateur, dans un seul fichier : `i
 Ouvrez-le simplement avec votre navigateur (double-clic) — aucune installation nécessaire.
 
 ## But du jeu
-Descendre les **250 étages** du donjon et vaincre le **Dieu du Chaos** au sommet.
+Descendre les **150 étages** du donjon et vaincre le **Dieu du Chaos** au sommet.
 
 ## Commandes
 | Touche | Action |
 |---|---|
 | ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) |
+| **Shift + direction** | **⏩ Avance différée** : programme un pas qui s'exécute **à la fin du tour, après votre action** — frappez (ou lancez un sort) puis reculez d'une case **dans le même tour**. Un badge en haut au milieu de l'écran vous la rappelle ; Shift + même direction pour annuler |
 | **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée du héros : mage/archer 5 cases, épeiste 3, tank 2 • 🎯 Sniper **7** • 🤠 Cowboy **3** |
-| 1 à 7 | Lancer une compétence (cible automatiquement l'ennemi visible le plus proche à portée) |
+| 1 à 8 | Lancer une compétence (cible automatiquement l'ennemi visible le plus proche à portée) |
 | Espace | Attendre un tour |
 | T | Onglet 👥 Équipe (héros actif, recrues, renvoi, évolutions) |
 | souris | **Icônes d'équipe** (sous les boutons du Labo) : changer de héros actif |
@@ -20,6 +21,11 @@ Descendre les **250 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 💡 En jeu, l'**aide en bas à droite** et le **journal en bas à gauche** sont **repliables** :
 cliquez sur **❓ Aide** / **📜 Journal** pour les déplier (l'état de chacun est mémorisé
 d'une partie à l'autre ; le journal continue d'enregistrer les messages même replié).
+
+📚 **Tutoriel** : au lancement d'une nouvelle partie (juste après le choix de la classe), un
+tutoriel en **4 pages** rappelle l'objectif, les contrôles, la progression (armes, recrues,
+évolutions) et les astuces de survie — naviguez avec Suivant/Précédent ou fermez-le avec ✖
+à tout moment (l'❓ Aide reste disponible en jeu).
 
 ## 💾 Sauvegarde / 📂 Continuer
 - **Bouton 💾 Sauvegarder** (dans le panneau en haut à droite) : télécharge un fichier
@@ -36,7 +42,7 @@ d'une partie à l'autre ; le journal continue d'enregistrer les messages même r
 ## Les quatre classes (équilibrées, styles différents)
 - 🧙 **Mage** — fragile, mais sorts puissants à distance et énormes réserves de mana (60) ; longue portée 5.
 - 🛡️ **Tank** — muraille : murs de pierre, soins, dégâts modérés ; **très peu de mana (25)**, portée max 2.
-- ⚔️ **Épeiste** — dégâts rapides au corps à corps, esquive, *passif : vole 15 % des dégâts infligés* ; mana restreint (40), portée max 3.
+- ⚔️ **Épeiste** — dégâts rapides au corps à corps, esquive, *passif : vole 10 % des dégâts du coup fatal uniquement (annulé si le monstre se relève, réduit de moitié si un ennemi est à ≤ 3 cases)* ; mana restreint (40), portée max 3.
 - 🏹 **Archer** — flèches jusqu'à 5 cases, esquive ; *passif : +1 mana par tour*. Mana 50.
   - 🎯 **Sniper** (évolution) — tireur d'élite : **toutes ses attaques à 7 cases** (Camouflage : 5)
     et **vision accrue** (12 cases au lieu de 9). **Position de tir** : chaque compétence de la
@@ -61,9 +67,23 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 - **Changement de héros instantané** : cliquez sur les **icônes d'équipe** affichées sous les
   boutons du Labo (ou onglet 👥 Équipe, touche **T**). Le héros actif se déplace, combat et gagne
   les XP ; chacun garde son niveau, ses XP, ses compétences, son arme et ses artéfacts.
-  **Les buffs suivent le flambeau** : Rage, Bouclier et Esquive de l'ancien meneur se transmettent
-  au nouveau (durée la plus longue gardée). Les malus (poison, brûlure…) restent sur leur
+  **Les buffs suivent le flambeau** : Rage, Bouclier, Esquive et Portée de l'ancien meneur se
+  transmettent au nouveau (durée la plus longue gardée). Les malus (poison, brûlure…) restent sur leur
   victime — et **s'appliquent même en réserve** à chaque tour. Vous pouvez aussi **renvoyer** un héros.
+- **💢 Buffs visibles en haut à gauche** : les buffs du héros actif (icône + durée) s'affichent
+  dans un petit panneau — **passez la souris dessus** pour voir le bonus exact et la durée
+  restante. **Les mêmes buffs ne se cumulent jamais** : relancer rafraîchit la durée et garde
+  la meilleure puissance.
+- **🛡️ Les buffs du tank sont plus forts** : Cri de Guerre donne **+50 % de dégâts pendant 6
+  tours** (aux attaques ET aux sorts) et **augmente la portée d'attaque des autres héros de
+  +0,5 case par niveau de la compétence** (une case réelle tous les 2 niveaux) ; Mur de Pierre
+  réduit les dégâts subis de **60 % pendant 6 tours**.
+- **🛡️ Gardien du Bastion** (sort t8 du tank) : pendant **3 tours** après le sien, le tank
+  **encaisse tous les dégâts à la place des autres héros** — même depuis la réserve, et son
+  propre bouclier s'applique. La protection s'affiche dans le panneau des buffs et prend fin
+  s'il tombe.
+- **⚔ Compétences de dégât = mini-zone** : une compétence de dégât (hors longue portée) frappe
+  **jusqu'à 2 ennemis** d'un coup ; les compétences de zone en touchent **jusqu'à 4**.
 - **💀 Défaite collective** : quand le héros actif tombe, le premier héros encore debout **prend
   automatiquement la tête** — la partie ne s'achève que si **toute l'équipe** est morte. Les
   héros tombés restent dans l'équipe (icône grisée 💀, impossibles à activer) en attendant
@@ -103,23 +123,29 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
   dégâts), 🔥 Brûlante (enflamme au contact), ⚖️ Lourde (+50 % bonus d'attaque),
   🔮 Mystique (+10 % dégâts des sorts), 🛡️ Protectrice (−10 % dégâts subis).
 
-## ⚗ Fusions (dans le 🧪 Labo)
+## ⚗ Fusions (menus d'objets du 🧪 Labo)
+- Dans le labo, **cliquez sur une arme ou un artefact** (sac ou équipé) pour ouvrir son **menu** :
+  stats, **rang/niveau étoilé (1-8)**, spécialité (armes) ou effet détaillé (artefacts), et les
+  boutons **Équiper / Fusionner / Retirer** selon le cas.
+- **Bouton « ⚗ TOUT FUSIONNER »** : en un clic, il fusionne en cascade **tous les doublons du sac**
+  (armes et artefacts) jusqu'au rang/niveau maximum — ex. 4 lames rang 1 → 1 lame rang 3.
+  Il n'apparaît que s'il y a au moins une fusion possible, et affiche le compte.
 - **Deux artefacts identiques de même niveau** (dans le sac) fusionnent en un exemplaire
   **un niveau au-dessus** : l'effet est multiplié par le niveau, jusqu'au **niveau 8 = effet ×8**.
-- **Deux armes identiques de même niveau** (même nom, dans le sac) fusionnent pareil : chaque
-  niveau ajoute **+20 % aux bonus d'attaque et de % sorts** (×2,4 au niveau 8).
+- **Deux armes identiques de même rang** (même nom, dans le sac) fusionnent pareil : chaque
+  rang ajoute **+20 % aux bonus d'attaque et de % sorts** (×2,4 au rang 8).
 - Pour fusionner un objet équipé, **retirez-le d'abord** (il retourne dans le sac).
 - Exemple : 2 Cœurs de Titan niveau 1 → 1 Cœur niveau 2 (+80 PV max). Il faut 7 fusions
   (128 exemplaires de base !) pour atteindre le niveau maximum — le butin des Fragments aide.
 
-## 🗡 Armes : sac et échanges
+## 🗡 Armes : sac, rangs et échanges
 - L'arme de fin d'étage **rejoint votre sac** : équipez-la immédiatement, ou gardez-la pour plus
   tard — votre arme remplacée **retourne au sac**, rien ne se perd.
-- Chaque arme affiche toujours son **niveau (`NIV x/8`)** — dans le HUD comme dans le labo
-  (inventaire du sac et arme équipée).
-- Dans le 🧪 Labo : équipez/retirez les armes de n'importe quel héros de la classe correspondante,
-  et fusionnez vos doublons. On quitte le labo par la **croix ✖ en haut à droite** — elle reste
-  visible même quand la fenêtre est défilée.
+- Les armes ont un **rang de 1 à 8** (`RANG x/8 ★★☆…`, visible dans le HUD comme dans le labo) ;
+  le rang monte par fusion de deux exemplaires identiques.
+- Dans le 🧪 Labo : cliquez sur une arme pour ouvrir son menu — équipez/retirez les armes de
+  n'importe quel héros de la classe correspondante, et fusionnez vos doublons. On quitte le labo
+  par la **croix ✖ en haut à droite** — elle reste visible même quand la fenêtre est défilée.
 
 ## 🧪 Potions (bouton Labo, touche P)
 Dans le labo, chaque **recette est affichée avec ses boutons juste à côté** : ingrédients
@@ -131,6 +157,9 @@ poche) — on voit tout d'un coup d'œil :
 - 🕯️ **Potion de Résurrection** (1 de **chaque** ingrédient 🌿🍄❄️🔥🦴✨) : réanime un héros tombé —
   il se relève en réserve avec **50 % de ses PV**, malus purgés. **Une utilisation tous les
   5 étages** (compteur visible dans le labo pendant le rechargement).
+
+🧪 **Quota : 3 potions bues maximum par étage** (la 🕯️ Résurrection est hors quota) — le labo
+affiche les restantes et le quota est **remis à zéro à chaque descente**.
 
 ## ⚠ Effets négatifs ennemis
 Certains monstres infligent des malus au héros actif : la **charge furieuse des Orcs** peut
@@ -147,16 +176,24 @@ Démons maudissent. Le labo (P), l'Élixir Purifiant et les sorts de purificatio
   ou **fusionnez** vos doublons dans le 🧪 Labo.
 - Les sorts demandent du mana : impossible de les lancer sans le mana requis — le mana est
   **partagé par toute l'équipe** (un seul réservoir).
+- ⚠ **Surcoût non-mage** : les compétences du tank, de l'épeiste et de l'archer (et de leurs
+  évolutions) coûtent **×1,5 mana** (arrondi) ; seul le mage lance au tarif de base.
 
 ## Les 8 types de dégâts
 Normal, Feu, Eau, Terre, Air, Magie noire, Lumière, Magie des esprits.
 Cycles élémentaires : Eau > Feu > Air > Terre > Eau ; Lumière ⚔ Magie noire ; Esprits forts contre la Magie noire.
 
 ## Bestiaire (un seul type par étage, niveau proportionnel au vôtre)
-Bande de **10 à 16 monstres** par étage (8-12 au-delà de l'étage 200, 6-10 pour le gauntlet final
-des rois démons). **Vous devez tous les vaincre** pour ouvrir le portail violet — le compteur
-« Monstres restants » du HUD (en haut à droite) vous indique où vous en êtes (violet = boss présent,
-vert ✓ = étage nettoyé).
+Bande de monstres par étage selon la profondeur (petites bandes de 3-6 au tout début,
+croissantes jusqu'à 10-16 ; 8-12 au-delà de l'étage 120, 6-10 pour le gauntlet final
+des rois démons) — et **proportionnelle au type** : les monstres lourds arrivent en petit
+nombre (rois démons ×3,5 moins nombreux que les gobelins). **👶 Une 2ᵉ bande de petits
+ennemis (goblins/orcs, 2-5)** s'y ajoute à chaque étage : les petits monstres restent
+omniprésents à toutes les profondeurs. Tous apparaissent **éparpillés (au plus 3 par zone
+de 10 cases) et à au moins 15 cases de votre point d'arrivée** — jamais de spawn dans votre
+dos. **Vous devez tous les vaincre** pour ouvrir le portail violet — le compteur
+« Monstres restants » du HUD (en haut à droite) vous indique où vous en êtes (violet = boss
+présent, vert ✓ = étage nettoyé).
 
 Les étages sont **ouverts et peu murés** : vastes salles reliées entre elles, parois minces,
 quasi aucun renfoncement clos — et le **portail apparaît à un endroit aléatoire** (n'importe
@@ -171,18 +208,20 @@ trouve dessous, pour ne rien perdre de vue.
 
 | Étages | Monstres |
 |---|---|
-| 1–9 | 👺 Goblins (coup double) |
-| 10–29 | 👹 Orcs (charge furieuse) |
-| 30–49 | 👹 Orcs + 👺 Goblins |
-| 50–99 | + 🐉 Dragons (souffle brûlant) et 💀 Squelettes (réanimation, attaque à distance 3) |
-| 100–149 | + ☠️ Liches (drain de vie, invocation, distance 3) et 🦴 Chevaliers squelettes (bouclier) |
-| 150–199 | + 😈 Démons (malédiction, distance et mêlée) |
-| 200–239 | + 👿 Grands démons (aura infernale) |
-| 240–249 | 👑 Rois démons uniquement (nova du chaos, soin) |
-| 250 | 🌌 **Le Dieu du Chaos** — toutes capacités, portée 5, invoque des démons |
+| 1–5 | 👺 Goblins (coup double) |
+| 6–17 | 👹 Orcs (charge furieuse) |
+| 18–29 | 👹 Orcs + 👺 Goblins |
+| 30–59 | + 🐉 Dragons (souffle brûlant) et 💀 Squelettes (réanimation, attaque à distance 3) |
+| 60–89 | + ☠️ Liches (drain de vie, invocation, distance 3) et 🦴 Chevaliers squelettes (bouclier) |
+| 90–119 | + 😈 Démons (malédiction, distance et mêlée) |
+| 120–143 | + 👿 Grands démons (aura infernale) |
+| 144–149 | 👑 Rois démons uniquement (nova du chaos, soin) |
+| 150 | 🌌 **Le Dieu du Chaos** — toutes capacités, portée 5, invoque des démons |
 
-Tous les **10 étages** (10, 20, … 240), un boss **🔮 Fragment du Dieu du Chaos n°X** apparaît au milieu
-de la horde : portail ouvert uniquement après l'élimination complète de l'étage. Si le Fragment est trop
+Tous les **10 étages** (10, 20, … 140), un boss **🔮 Fragment du Dieu du Chaos n°X** apparaît au milieu
+de la horde : portail ouvert uniquement après l'élimination complète de l'étage. Les **3 premiers
+Fragments** (étages 10, 20, 30) sont plus abordables — niveaux fixes 2/3/4 et PV réduits — pour
+permettre de recruter les premiers compagnons. Si le Fragment est trop
 puissant, des monstres errants réapparaissent lentement pour vous permettre de gagner de l'XP.
 
 ## Interface
@@ -190,6 +229,28 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
   💾 sauvegarde, 👥 équipe et 🧪 labo, ligne d'équipe (le héros actif est en doré).
 - **Bas centre** : vos compétences (coût en mana, dégâts, recharge, amélioration, **spécialité ⚙**).
 - **Bas gauche** : journal de combat.
+- **Contour d'écran** (liseré en dégradé, s'estompe en ~0,5 s) : **rouge** quand vous subissez
+  un dégât (brûlure/poison compris), **bleu** quand vous gagnez un buff (bouclier, rage,
+  esquive), **vert** quand vous êtes soigné, **jaune** à la résurrection d'un héros.
+- **Animations d'attaque** : projectiles ⚡ qui filent vers les cibles (couleur de l'élément),
+  arcs de frappe 🗡 au corps à corps et ondes de choc 💫 pour les sorts de zone et les buffs.
+- **Sprites** : les héros et les monstres sont dessinés avec vos images — **fond retiré
+  automatiquement** au chargement, héros **imposants** (boîte de 1,5 × 3 tuiles, tête
+  débordant de 2 tuiles — les donjons sont générés avec des passages de **2×2 tuiles minimum**
+  pour laisser passer les sprites), monstres à l'échelle de leur
+  sprite (goblin 0,9 tuile → Roi Démon 2,2). Les évolutions élémentaires reçoivent une
+  **teinte de la couleur de leur élément** (🔥 orange, 💧 bleu…), et le **Dieu du Chaos**
+  est un sprite dessiné à la main (nébuleuse, yeux incandescents, couronne de cristaux).
+  Le **nom de chaque monstre** s'affiche en petit au-dessus de sa barre de vie (doré pour
+  les bosses).
+- **Murs texturés** : les murs affichent l'image `mur sprite.webp`, **agrandie** (l'image
+  couvre un bloc de 2×2 tuiles, continue d'un mur à l'autre) — texture pure, sans faces
+  directionnelles.
+- 🖼️ Les images sont **embarquées dans le fichier `index.html`** (data URI) : le jeu marche
+  en double-clic, sans dossier `images/`. Pour ajouter/remplacer une image : mettez-la dans
+  `images/`, lancez `python3 embed-sprites.py`, puis **rechargez avec Ctrl+F5** (le navigateur
+  garde l'ancienne version en cache — c'est aussi la raison la plus fréquente d'un design
+  « qui ne change pas »).
 - Les monstres à distance ont une portée de **3 cases** (le Dieu du Chaos : 5).
 - Les monstres vous repèrent à **16 cases** en ligne de vue et vous pourchassent — mais ils ne
   peuvent **jamais traverser les murs** : un mur reste un abri sûr.

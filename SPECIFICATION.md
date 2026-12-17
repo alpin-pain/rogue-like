@@ -14,7 +14,7 @@
 - **Un seul fichier** : `index.html` (HTML + CSS + un unique `<script>` JavaScript vanilla).
   Un `README.md` (manuel joueur) et ce `SPECIFICATION.md` l'accompagnent.
 - Canvas plein écran, rendu `requestAnimationFrame`, emoji comme sprites.
-- But : descendre les **250 étages** et vaincre le **Dieu du Chaos** (étage 250).
+- But : descendre les **150 étages** et vaincre le **Dieu du Chaos** (étage 150).
 - Machine d'états : `G.state ∈ {'menu','play','modal','dead','win'}`.
 
 ## 2. Structure du fichier `index.html` (ordre exact des sections)
@@ -35,7 +35,7 @@
   1. Utilitaires (rnd, ri, choice, clamp, cheb, los)
   2. Types de dégâts (TYPE_INFO, CHART, typeMult)
   3. CLASSES (4)
-  4. SKILLS (4 classes × 7 compétences)
+  4. SKILLS (4 classes × 7 compétences ; le tank en a 8 avec le Gardien du Bastion)
   5. EVOLUTIONS (4 classes → 32 voies × 3 compétences)
   6. MONSTERS (11 types) + floorPool
   7. WEAPON_NAMES + genWeapon + WEAPON_SPECS
@@ -47,13 +47,16 @@
      + RANGE_CAP + skillSpec + xpNext
  12. log/updateHUD/typeTag/renderSkillbar
  13. showModal + file de modales (pumpModals, queueModal, queueLevelUp)
-     + showClassSelect (menu) + gainXp/openLevelUp/afterLevelChoice
+     + showClassSelect (menu) + showTutorial (tutoriel 4 pages) + gainXp/openLevelUp/afterLevelChoice
      + offerWeapon + équipe (offerCompanion, queueEvolution, chooseEvolutionFor,
-       showTeamModal, setActive, dismissMember) + labo (showLaboModal, chooseWeaponHero,
+       showTeamModal, setActive, dismissMember) + labo (showLaboModal, showWeaponMenu,
+       showArtifactMenu, chooseWeaponHero,
        equipWeapon, unequipWeapon, fuseWeapons, chooseArtifactHero, equipArtifact,
-       unequipArtifact, fuseArtifacts, craftPotion, usePotion)
- 14. Combat : floatText, dropIngredient, dropArtifact, damageMonster, killMonster,
-     healPlayer, healSilent, playerMelee, visibleEnemiesInRange, castSkill
+       unequipArtifact, fuseArtifacts, countFusions, fuseAll, craftPotion, usePotion)
+ 14. Combat : floatText, screenFlash (contour d'écran), addAnim (animations d'attaque),
+     dropIngredient, dropArtifact,
+     damageMonster, killMonster, healPlayer, healSilent, playerMelee,
+     visibleEnemiesInRange, castSkill
  15. IA monstres : monsterAt, isWalkable, hurtPlayer, monsterRangedAttack,
      monsterMeleeAttack, stepToward, monsterAct, chaosGodAct, tickMonsterStatuses
  16. endTurn + tryMove + descend
@@ -61,6 +64,9 @@
      readLocalSave, autoSave, saveToFile, loadMember, loadGame, showSaveError
  18. gameOver + winGame
  19. draw (rendu)
+ 19bis. Sprites : HERO_SPRITES/EVO_SPRITES/EVO_ELEMENT/MONSTER_SPRITES/MONSTER_SCALE,
+      SPRITES, loadSprite, removeBackground, cropToContent, tintCanvas, heroSprite,
+      makeChaosGodSprite (Dieu du Chaos procédural)
  20. KEYMAP + keydown
  21. startGame
  22. Wrapper showModal (crochet G.afterModal + relance de la file) + câblage boutons
@@ -70,7 +76,8 @@
 ## 3. État global `G` (schéma exact)
 
 ```js
-const SIZE=50, T=26;              // grille 50×50, tuile 26 px
+const SIZE=50;                                 // grille 50×50
+let T=tileForScreen();                         // tuile ADAPTÉE À L'ÉCRAN : clamp(round(innerHeight/24), 40, 64)
 const G = {
   state:'menu', floor:0, turn:0,
   player:null,                    // référence au MEMBRE ACTIF de team
@@ -81,6 +88,9 @@ const G = {
   modalQueue:[],                  // modales en file : {html, buttons, tag} ou {tag:'level'}
   bag:{artifacts:[], weapons:[], ing:{}}, // butin : artefacts {id,lvl} + armes + ingrédients (id→nombre)
   potions:{},                     // potions fabriquées (id recette → nombre)
+  guardian:null, guardTurns:0,        // 🛡 Gardien du Bastion (tank) : redirige les dégâts (non sauvegardé)
+  pendingMove:null,                   // ⏩ avance différée [dx,dy] : exécutée à la FIN du tour (non sauvegardée)
+  potUsed:0,                          // 🧪 potions bues cet étage (max 3, hors Résurrection)
   monsters:[], map:null, explored:null, exit:null, exitLocked:false,
   pendingLevels:0, floats:[], keys:{},
   arrow:null,                     // boussole : {dx, dy, dist, life, color}
@@ -130,7 +140,7 @@ los(x0,y0,x1,y1) : Bresenham ; renvoie false si un mur (map=1) est traversé
 |---|---|---|---|---|---|---|---|---|
 | mage | Mage | 🧙 | 70 | 60 | 12 | 8 | 6 | — |
 | tank | Tank | 🛡️ | 135 | 25 | 18 | 4 | 8 | — |
-| epeiste | Épeiste | ⚔️ | 100 | 40 | 14 | 6 | 10 | vole 15 % des dégâts infligés |
+| epeiste | Épeiste | ⚔️ | 100 | 40 | 14 | 6 | 10 | vole 10 % des dégâts du coup fatal (annulé si le monstre se relève) |
 | archer | Archer | 🏹 | 85 | 50 | 12 | 7 | 8 | +1 mana par tour |
 
 **Plafonds de longue portée** (`RANGE_CAP`) : mage 5, archer 5, epeiste 3, tank 2.
@@ -143,6 +153,9 @@ et plafond d'affichage `skillSpec`) ; **vision** (`visRadius(p)`) : Sniper → *
 Chaque définition : `{id, name, type, mana, range, dmg, effect, desc}` (+ `cd` optionnel).
 `dmg` est la **base** ; pour l'effet `heal`, `dmg` = **pourcentage** des PV max soignés ;
 pour `mana`, `dmg` = points de mana restaurés. La 1ʳᵉ compétence est acquise au niveau 1.
+**Surcoût non-mage** (`manaCost(p,def)`) : le coût effectif est `round(mana × 1,5)` pour tank,
+épeiste et archer (et leurs évolutions) ; le mage (et ses évolutions) reste au tarif de base.
+Appliqué au contrôle de mana, à la dépense et à l'affichage de la barre de compétences.
 
 **Mage** : m1 Boule de Feu (feu, 8, portée 4, 15, damage) · m2 Jet d'Eau (eau, 10, 5, 16, slow) ·
 m3 Rafale Tranchante (air, 12, 3, 13, splash2) · m4 Prison de Terre (terre, 13, 3, 12, root) ·
@@ -152,7 +165,10 @@ m7 Écho des Esprits (esprit, 18, 3, 13, aoe).
 **Tank** : t1 Frappe de Bouclier (terre, 6, 1, 12, stun) · t2 Mur de Pierre (terre, 10, 0, 0, shield) ·
 t3 Onde de Choc (air, 12, 2, 13, aoe) · t4 Vague Réconfortante (eau, 12, 0, 22 %, heal) ·
 t5 Colère Tellurique (terre, 16, 1, 24, damage) · t6 Sanctification (lumiere, 14, 0, 0, cleanse) ·
-t7 Cri de Guerre (esprit, 8, 0, 0, rage).
+t7 Cri de Guerre (esprit, 8, 0, 0, rage) ·
+t8 Gardien du Bastion (terre, 14, 0, 0, guard — pendant 3 tours après le sien, le tank encaisse
+les dégâts destinés aux autres héros, même actifs à sa place ; son propre bouclier s'applique ;
+s'il tombe, la protection cesse ; non cumulable dans le temps : relancer remet le compteur à 3).
 
 **Épeiste** : e1 Fente Rapide (normal, 6, 1, 9, multi2) · e2 Lame de Vent (air, 8, 3, 15, damage) ·
 e3 Danse des Lames (normal, 14, 1, 9, multi3) · e4 Lame Ardente (feu, 12, 1, 18, burn) ·
@@ -172,23 +188,24 @@ Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés 
 
 | effet | comportement exact |
 |---|---|
-| damage | dégâts simples sur la 1ʳᵉ cible |
+| damage | **mini-zone** : frappe les 2 ennemis les plus proches à portée (compétence de dégât de proximité) ; si `range ≥ baseRange` (longue portée), 1 seule cible |
 | slow | dégâts + `statuses.slow=2` (la cible n'agit qu'1 tour sur 2, sur tours impairs) |
 | root | dégâts + `statuses.root=2` (immobile) |
 | stun | dégâts + `statuses.stun=1` |
 | burn | dégâts + `statuses.burn=3` (5 % PV max du monstre par tour) |
-| drain | dégâts + soigne le lanceur de 50 % des dégâts réels |
+| drain | dégâts + soigne le lanceur de 50 % des dégâts réels (25 % pour le Souffle de l'Aïeul : taux `drainPct` par compétence) |
 | holy | dégâts **×2 si la cible est de nature `noire`** |
 | execute | dégâts ×2 si cible < 30 % PV, + vole 25 % des dégâts en PV |
 | multi2 | 2 frappes sur la même cible (si elle survit) |
 | multi3 | 3 frappes sur les ennemis ≤ portée, la plus proche d'abord, arrêt si plus de cible |
 | dodge | dégâts + `statuses.dodge=1` (esquive le prochain coup reçu) |
 | splash2 | frappe les 2 ennemis les plus proches à portée |
-| aoe | frappe **tous** les ennemis à ≤ portée (portée = `range` de la compétence) |
+| aoe | attaque de zone : frappe les **4 ennemis les plus proches** à ≤ portée (portée = `range` de la compétence) |
 | pierce | dégâts en **ignorant la table d'efficacité** |
 | heal | soigne `dmg` % des PV max du lanceur |
-| shield | `statuses.def=3` (−50 % dégâts subis) |
-| rage | `statuses.rage=3` (+30 % dégâts infligés) |
+| shield | `statuses.def` (−50 % subis ; **tank : −60 %, 6t**) |
+| rage | `statuses.rage` (+30 % dégâts ; **tank Cri de Guerre : ×1,5, 6t, ET +0,5 portée/niveau aux coéquipiers**) |
+| guard | **Gardien du Bastion (tank)** : `G.guardian/G.guardTurns` — 3 tours après le sien, `hurtPlayer` redirige vers le tank (même en réserve, bouclier perso appliqué, KO → fin de protection) |
 | cleanse | retire brûlure/malédiction/poison du lanceur + soigne 12 % PV max |
 | mana | restaure `dmg` points de mana |
 
@@ -197,7 +214,7 @@ Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés 
 `skillSpec(sk)` dérive l'étiquette, dans cet ordre de priorité :
 1. `(range||1) >= baseRange(joueur actif)` → `🏹 Longue portée (max N cases)`
 2. execute → `💥 Dégâts lourds (x2 si cible affaiblie)`
-3. aoe/splash2/multi3 → `⚔ Attaque de zone`
+3. damage (sous la portée max) → `⚔ Frappe jusqu'à 2 ennemis proches` ; aoe → `⚔ Attaque de zone : 4 cibles max` ; splash2/multi3 → `⚔ Attaque de zone`
 4. slow/root/stun/burn → `🕸 Effet de statut`
 5. shield/rage/heal/cleanse/mana/dodge → `💫 Buff / soin du héros`
 6. drain → `🩸 Vol de vie` ; 7. pierce → `🎯 Perforante` ; 8. multi2 → `⚔ Frappe multiple` ;
@@ -284,7 +301,7 @@ elum ✨ (10/8/0) · etenebres 🌑 (0/0/3) · eesprit 👁️ (10/0/2).
 - event : ev1 Tornade de Lames (air,18,1,11,multi3) · ev2 Foulée du Vent (air,10,3,14,dodge) · ev3 Coupe-Cyclone (air,16,3,15,splash2)
 - elum : el1 Frappe Radieuse (lumiere,14,1,19,holy) · el2 Égide du Pèlerin (lumiere,12,0,0,shield) · el3 Aube Tranchante (lumiere,18,1,23,execute)
 - etenebres : et1 Fauchage Noir (noire,18,1,23,execute) · et2 Marque du Vide (noire,14,1,19,burn) · et3 Danse Macabre (noire,18,1,11,multi3)
-- eesprit : es1 Lame Spectrale (esprit,16,1,20,pierce) · es2 Écho du Duel (esprit,14,1,13,multi2) · es3 Souffle de l'Aïeul (esprit,16,1,17,drain)
+- eesprit : es1 Lame Spectrale (esprit,16,1,20,pierce) · es2 Écho du Duel (esprit,14,1,13,multi2) · es3 Souffle de l'Aïeul (esprit,16,1,17,drain,drainPct 0,25 — vole 25 % des dégâts)
 
 **Archer (10 voies)** : avent 🌪️ (0/10/0) · afeu 🔥 (0/10/0) · aeau 💧 (10/10/0) ·
 aterre 🪨 (15/0/0) · alum ✨ (0/15/0) · atenebres 🌑 (0/15/0) · aesprit 👁️ (0/15/0) ·
@@ -314,8 +331,8 @@ purgé par la résurrection.
 | type | nom | emoji | PV | att | XP | nature | mêlée | distance (rtype) | capacité |
 |---|---|---|---|---|---|---|---|---|---|
 | goblin | Goblin | 👺 | 20 | 4 | 12 | terre | oui | non | coup double 30 % |
-| orc | Orc | 👹 | 38 | 7 | 18 | terre | oui | non | charge furieuse ×2 tous les 3 coups + **25 % étourdit le joueur 1t** |
-| squelette | Squelette | 💀 | 32 | 6 | 20 | noire | oui | oui (normal) | réanimation 1× à 40 % PV |
+| orc | Orc | 👹 | 38 | 7 | 18 | terre | oui | non | charge furieuse ×1,5 tous les 3 coups + **25 % étourdit le joueur 1t** |
+| squelette | Squelette | 💀 | 32 | 6 | 20 | noire | oui | oui (normal) | réanimation 1× à 40 % PV (annule le vol de vie du coup fatal) |
 | dragon | Dragon | 🐉 | 65 | 10 | 35 | feu | oui | oui (feu) | souffle : brûlure joueur 2t |
 | liche | Liche | ☠️ | 48 | 11 | 40 | noire | non | oui (noire) | **drain : se soigne d'1/3 des dégâts infligés** ; **30 % poison joueur 3t** ; invoque squelette (≤2 invocations, tous les 6 coups) |
 | chevalier | Chevalier Squelette | 🦴 | 75 | 9 | 32 | noire | oui | non | bouclier 20 % PV max tous les 4 coups |
@@ -329,8 +346,10 @@ purgé par la résurrection.
 
 ```
 hpF  = 1 + 0.4*(mL-1)          atkF = 1 + 0.15*(mL-1)
-hp   = round(base.hp * hpF * (isBoss ? (chaosgod ? 1.5 : 2) : 1))
-atk  = round(base.atk * (chaosgod ? 1+0.06*(mL-1) : atkF))
+hp   = round(base.hp × 1.3 × hpF × bossMult)   // ×1.3 : monstres plus résistants
+       bossMult = 1 (normal) · chaosgod ×1,5 · Fragment ×2
+       ⚠ exception : Fragments n°1-3 ×1,5 (premiers bosses adoucis, joueur solo/petite équipe)
+atk  = round(base.atk × 1.3 × (chaosgod ? 1+0.06*(mL-1) : atkF))   // ×1.3 : monstres plus offensifs
 range = chaosgod ? 5 : 3
 statuts : {burn:0, slow:0, root:0, stun:0, shield:0} ; flags : revived, cd, summons, active
 nom du Fragment boss : 'Fragment du Dieu du Chaos n°X' (X = floor/10)
@@ -359,14 +378,19 @@ noire/feu/esprit/terre. Mêlée : attaque noire. Sinon approche.
 
 ## 10. Génération d'étage (`genFloor`)
 
-Grille 50×50 remplie de murs (1). Trois passes (connexité garantie : on ne fait qu'ouvrir) :
+Grille 50×50 remplie de murs (1). Quatre passes (connexité garantie : on ne fait qu'ouvrir) :
 1. **Marche d'ivrogne 4-directions** depuis (25,25) : direction aléatoire parmi N/S/E/O,
-   position bornée à [1,48], creuse la case ; jusqu'à **1200 cases creusées** ou 80 000 pas.
+   position bornée à [1,47], **creuse un bloc 2×2** (`carve2` — pinceau 2×2 : les blocs se
+   chevauchent le long du trajet, connexité préservée) ; jusqu'à **1200 cases creusées** ou
+   80 000 pas.
 2. **Salles ouvertes** : 30 rectangles (largeur 4-8, hauteur 3-7, bords clampés à [1,48])
    creusés autour de cases praticables tirées au hasard → moins de murs, quasi plus de
    renfoncements clos.
 3. **Érosion des murs** : tout mur intérieur adjacent à du sol sur ≥ 3 côtés disparaît ;
    adjacent sur 2 côtés → effritement à 45 % → parois minces, vastes cavernes (~57 % de sol).
+4. **Garantie 2×2** : l'érosion peut laisser des lamelles d'1 tuile — toute case praticable
+   doit faire partie d'un **carré 2×2 ouvert** (sprites héros 1×2, gros monstres) ; sinon le
+   carré 2×2 qui la contient est ouvert de force (bornes [1,48] respectées).
 
 BFS des distances depuis le départ **sur la carte finale** ; **sortie aléatoire** : tirée parmi
 les cases praticables à **distance BFS ≥ 18** du départ (n'importe quelle direction — plus
@@ -377,20 +401,38 @@ mises à jour dans `draw` (utilisées aussi par le clic gauche et la transparenc
 ## 11. Peuplement (`spawnFloor`)
 
 - Joueur replacé en (25,25), monstres vidés, `explored` réinitialisé.
-- **Bande d'un seul type** (tiré de `floorPool`) : 10-16 monstres (f ≥ 200 : 8-12 ;
-  f ≥ 240 : 6-10), placés sur cases praticables à **distance BFS ≥ 12** (pas sur la sortie),
-  `mL = clamp(round(0.55×niveauActif + 0.45×étage) + ri(-1,1), 1, 999)`.
+- **Bande d'un seul type** (tiré de `floorPool`) : budget 3-6 (f<10), 4-7 (f<18), 5-9 (f<30),
+  8-12 (f<60), 10-16 (au-delà ; f ≥ 120 : 8-12 ; f ≥ 144 : 6-10) — montée progressive pour un
+  début plus doux. **Densité PROPORTIONNELLE au monstre** : le budget est divisé par
+  `MONSTER_WEIGHT` (goblin 1 · orc/squelette 1,3 · chevalier/liche/demon 1,8 · dragon 2,2 ·
+  granddemon 3 · roidemon 3,5) → `count = max(1, round(budget/poids))` : les bandes de gobelins
+  restent nombreuses, les rois démons n'arrivent qu'en petit comité. Placement sur cases
+  praticables à **distance BFS ≥ 15 du joueur** (jamais de spawn à proximité ; ≤ 40 tentatives
+  par monstre), `mL = clamp(round(0.55×niveauActif + 0.45×étage) + ri(-1,1), 1, 999)`.
+  Le placement est factorisé dans `placeBand(gen, type, count, minDist)` (renvoie le nombre
+  réellement placé).
+- **👶 2e bande de PETITS ennemis** : à chaque étage peuplé (1-149), une bande supplémentaire de
+  goblins/orcs (`choice(['goblin','orc'])`) de 1-2 monstres (f<10) ou 2-5 (au-delà) s'ajoute à la
+  bande principale — les petits monstres restent omniprésents à toutes les profondeurs (source
+  d'XP), mêmes règles d'espacement et de distance ≥ 15.
+- **📏 ESPACEMENT** (`spacingOk`) : **au plus 3 monstres par zone de 10 cases** (chebyshev).
+  Le contrôle vérifie l'invariant complet : le candidat ne peut avoir ≥ 3 voisins, ni agrandir
+  une zone déjà de 3 → les monstres apparaissent éparpillés. Le boss Fragment est placé
+  AVANT les bandes : sur carte vide il trouve toujours une case légale (BFS ≥ 25), puis les
+  bandes spawn autour de lui en respectant `spacingOk`.
+  Si les tentatives s'épuisent, la bande est simplement plus petite.
 - **Portail scellé tant qu'un monstre vit** (`exitLocked = monsters.length > 0` ; faux à l'étage 0).
-- **Fragment** tous les 10 étages (10…240) : placé à distance BFS ≥ 25, `mL = niveau actif + 2`,
-  boss n° = étage/10.
-- **Étage 250** : Dieu du Chaos en (25,25), `mL = niveau actif + 5`.
-- `floorPool(f)` : f<10 goblin · f<30 orc · f<50 orc+goblin · f<100 +dragon,squelette ·
-  f<150 +liche,chevalier · f<200 +demon · f<240 +granddemon · f<250 roidemon · 250 rien.
+- **Fragment** tous les 10 étages (10…140) : placé à distance BFS ≥ 25 **avant les bandes**,
+  boss n° = étage/10. **Niveaux** : n°1-3 adoucis — `mL = 1 + bossNum` (n°1=niv 2, n°2=niv 3,
+  n°3=niv 4) et PV ×1,5 (au lieu de ×2) ; n°4+ : `mL = niveau actif + 2`, PV ×2.
+- **Étage 150** : Dieu du Chaos en (25,25), `mL = niveau actif + 5`.
+- `floorPool(f)` : f<6 goblin · f<18 orc · f<30 orc+goblin · f<60 +dragon,squelette ·
+  f<90 +liche,chevalier · f<120 +demon · f<144 +granddemon · f<150 roidemon · 150 rien.
 
-**Anti-blocage** : étages 1-249, tous les 15 tours, si < 4 monstres et qu'un **boss vivant**
+**Anti-blocage** : étages 1-149, tous les 15 tours, si < 4 monstres et qu'un **boss vivant**
 est présent → 1 monstre errant du pool apparaît à ≥ 15 cases du joueur (source d'XP).
 
-**Anti-softlock du portail** : tuer le dernier monstre (hors étage 250) ouvre le portail :
+**Anti-softlock du portail** : tuer le dernier monstre (hors étage 150) ouvre le portail :
 message « 🔓 ÉTAGE NETTOYÉ ! » + boussole violette vers la sortie. Marcher sur un portail
 scellé : message « Encore N monstres à vaincre ».
 
@@ -447,7 +489,7 @@ scellé : message « Encore N monstres à vaincre ».
 
 `genWeapon(f, cls)` :
 ```
-idx  = clamp(floor(f/42), 0, 5)                      → nom dans WEAPON_NAMES[cls][idx]
+idx  = clamp(floor(f/27), 0, 5)                      → nom dans WEAPON_NAMES[cls][idx] (6 paliers / 150 étages)
 flat = min(round(3 + f×0.42), round(25×(1+f×0.5)×0.45))   (plafond anti one-shot)
 pct  = min(round(25 + f×0.85), 160)
 épique 18 % : préfixe '✦ ', flat ×1,25, pct ×1,2
@@ -457,10 +499,11 @@ spec = une des 5 WEAPON_SPECS (aléatoire uniforme)
 Noms par classe : mage Bâton de Chêne→Canne du Chaos ; tank Marteau Rouillé→Poing du Jugement ;
 épeiste Épée Usée→Mille-Lames ; archer Arc de Chasse→Arc du Chaos (6 paliers chacun).
 
-**Niveaux et fusion** (`MAXFUSE = 8`) : deux armes du sac de **même nom et même niveau** fusionnent
-en une arme de niveau +1 (`fuseWeapons`). Chaque niveau au-dessus de 1 multiplie flat et pct par
-`wLvlMult(w) = 1 + 0,2×(lvl−1)` (×2,4 au niveau 8). La fusion conserve la spécialité du premier
-exemplaire (le préfixe épique fait partie du nom : les épiques ne fusionnent qu'entre eux).
+**Rangs 1-8 et fusion** (`MAXFUSE = 8`) : les armes ont un **rang** de 1 à 8 (`lvl`, affiché
+`wRankTag(w)` = `rang L/8 ★…☆` et dans `weaponStatLine`). Deux armes du sac de **même nom et même
+rang** fusionnent en une arme de rang +1 (`fuseWeapons`). Chaque rang au-dessus de 1 multiplie flat
+et pct par `wLvlMult(w) = 1 + 0,2×(lvl−1)` (×2,4 au rang 8). La fusion conserve la spécialité du
+premier exemplaire (le préfixe épique fait partie du nom : les épiques ne fusionnent qu'entre eux).
 
 **Spécialités d'arme** (une par arme, effets réels) :
 | id | nom | effet exact |
@@ -473,11 +516,14 @@ exemplaire (le préfixe épique fait partie du nom : les épiques ne fusionnent 
 
 **Inventaire** : l'arme de fin d'étage (`offerWeapon`, à chaque descente) **rejoint le sac**
 (`G.bag.weapons`) avec deux choix : « ⚔ Équiper maintenant » (`equipWeapon` : l'arme actuelle
-retourne au sac) ou « 🎒 Ranger dans le sac ». Dans le labo, `chooseWeaponHero` propose les héros
-de la classe de l'arme (classe incompatible refusée), `unequipWeapon` range l'arme du héros actif.
-`weaponStatLine(w)` affiche `+att • +% sorts • NIV x/8 • spécialité` — le **niveau est
-toujours visible**, même au niveau 1 (utilisée par le HUD
-`weaponLine` et le labo). `weaponMult()`/`weaponFlat()` intègrent niveaux, spécialités et artefacts.
+retourne au sac) ou « 🎒 Ranger dans le sac ». Dans le labo, chaque arme (sac ou équipée) est une
+**entrée cliquable** (bouton `.itembtn`) qui ouvre son **menu d'arme** (`showWeaponMenu`) :
+rang étoilé 1-8, stats, **spécialité**, boutons « Équiper » (`chooseWeaponHero` : héros de la
+classe de l'arme, classe incompatible refusée) / « Fusionner 2× » (si 2 exemplaires identiques
+en sac) / « Ranger dans le sac » (`unequipWeapon` pour l'arme du héros actif) / « Retour ».
+`weaponStatLine(w)` affiche `+att • +% sorts • RANG x/8 • spécialité` — le **rang est
+toujours visible**, même au rang 1 (utilisée par le HUD
+`weaponLine` et le labo). `weaponMult()`/`weaponFlat()` intègrent rangs, spécialités et artefacts.
 
 ## 15. Artefacts (2 emplacements par héros, `ARTIFACT_SLOTS`, niveaux 1-8)
 
@@ -501,10 +547,18 @@ uniforme parmi 8, poussé dans le sac comme `{id, lvl:1}`). Stockés dans `G.bag
 niveau** (< `MAXFUSE=8`) → un exemplaire de niveau +1. Un objet équipé doit être retiré d'abord.
 Au niveau 8 l'effet vaut ×8 sa valeur de base.
 
-Les effets sont calculés en direct (`hasArtifact`/`artifactLvl`) — pas d'état dérivé. L'équipement
-se fait depuis le labo (§16) avec choix du héros ; le retrait remet l'artefact dans le sac.
+Les effets sont calculés en direct (`hasArtifact`/`artifactLvl`) — pas d'état dérivé. Dans le labo,
+chaque artefact (sac ou équipé) est une **entrée cliquable** qui ouvre son **menu d'artéfact**
+(`showArtifactMenu`) : niveau étoilé 1-8, effet détaillé, boutons « Équiper » (choix du héros,
+2 emplacements max) / « Fusionner 2× » (si 2 exemplaires identiques en sac) / « Retirer »
+(retour au sac).
 
-**Cumul du vol de vie** (dans `damageMonster`) : épeiste 15 % + coupe 12 %×lvl + arme vampirique 10 %.
+**Cumul du vol de vie** (dans `damageMonster`) : épeiste 10 % + coupe 12 %×lvl + arme vampirique 10 %.
+**Déclenchement** : le vol de vie ne s'applique **qu'à la mise à mort** du monstre (coup fatal uniquement,
+calculé sur les dégâts du coup qui tue). Si un 💀 Squelette se relève (réanimation 1×), le vol de vie de ce
+coup est **annulé**.
+**Pénalité de proximité** : si un ennemi vivant est à ≤ 3 cases du héros (distance de Chebyshev),
+le vol de vie total est **réduit de moitié** (×0,5).
 
 ## 16. Ingrédients, potions, labo 🧪
 
@@ -523,14 +577,23 @@ larmeG 18, cendre 15, os 10, essence 5 ; les Fragments en lâchent toujours 1) :
 | bouclier | 🛡️ Breuvage du Bastion | 1× os + 1× essence | −50 % dégâts subis (3t, statut def) |
 | revive | 🕯️ Potion de Résurrection | 1× de CHAQUE ingrédient (herbe, champi, larmeG, cendre, os, essence) | réanime un héros KO : 50 % PV, malus purgés — **une utilisation tous les 5 étages** |
 
-**Labo** (bouton HUD + touche **P**, `showLaboModal`) : une seule modale, dans l'ordre :
-1) arme du héros actif (+ bouton 🎒 Ranger), 2) armes du sac (+ ⚔ Équiper sur… choix du héros de
-la classe, + boutons ⚗ Fusionner par groupe même-nom/même-niveau), 3) artéfacts équipés du héros
-actif avec niveaux (+ boutons Retirer), 4) artéfacts du sac avec niveaux (+ Équiper sur… +
-⚗ Fusionner par groupe même-id/même-niveau), 5) inventaire d'ingrédients, 6) section potions :
+**Labo** (bouton HUD + touche **P**, `showLaboModal`) : une seule modale. Les armes et artéfacts
+(sac OU équipés) y sont des **entrées cliquables** (boutons `.itembtn`, sous-titre = stats/effet) ;
+un clic ouvre le **menu de l'objet** — `showWeaponMenu(w, equipped)` pour une arme (rang étoilé
+1-8, stats, spécialité, Équiper / Fusionner 2× (si doublon en sac) / Ranger / Retour) et
+`showArtifactMenu(a, equipped)` pour un artéfact (niveau étoilé, effet, Équiper / Fusionner 2× /
+Retirer / Retour). En tête de modale, si des fusions sont possibles : bouton **« ⚗ TOUT
+FUSIONNER (N) »** — `countFusions()` compte en cascade (armes + artéfacts du sac) et `fuseAll()`
+exécute toutes les fusions successives jusqu'au rang/niveau max (log récapitulatif ; absent s'il
+n'y a aucun doublon). Sinon, dans l'ordre : 1) arme du héros actif, 2) armes du sac, 3) artéfacts
+équipés du héros actif avec niveaux, 4) artéfacts du sac avec niveaux, 5) inventaire d'ingrédients,
+6) section potions :
 **chaque recette est un bloc HTML (`raw`) immédiatement suivi de ses boutons** — ingrédients
 requis + « vous en avez N » + effet, bouton « ⚗️ Fabriquer » (refus si insuffisant) et
-« Boire (N en poche) ». **Potion de Résurrection** : `usePotion('revive')` est validée AVANT
+« Boire (N en poche) ». **🧪 Quota : 3 potions max par étage** (hors Résurrection) — compteur
+`G.potUsed` (remis à 0 par `spawnFloor`), `usePotion` refuse au-delà (« Quota de potions
+atteint »), le labo affiche « Quota de l'étage : N restantes » et remplace « Boire » par
+« ⛔ quota atteint (3/3) » (bouton inerte) quand il reste 0. **Potion de Résurrection** : `usePotion('revive')` est validée AVANT
 consommation — refus si `G.floor < G.reviveReady` (délai de 5 étages depuis la dernière
 utilisation, bouton du labo remplacé par « 🔒 réutilisable à l'étage N » pendant le rechargement)
 ou si aucun héros n'est KO ; sinon `chooseReviveHero` ouvre une modale de choix (un bouton par
@@ -544,24 +607,44 @@ transmettre `b.cls` et `b.raw`.
 
 ## 17. Statuts du joueur & effets négatifs ennemis
 
-`p.statuses = {burn, curse, def, rage, dodge, poison, stun, slow, anchor}` (tours restants) — **par
-héros**. Au changement de héros actif (`setActive`), les buffs **rage/def/dodge** se transmettent
-(durée max) et quittent l'ancien ; les malus restent sur leur porteur et **tiquent même en
-réserve** (§19).
+`p.statuses = {burn, curse, def, rage, dodge, poison, stun, slow, anchor, rng}` (tours restants) — **par
+héros**. `p.bpow = {rage, def, rng}` (puissances). Au changement de héros actif (`setActive`), les
+buffs **rage/def/dodge/rng** se transmettent (durée max, meilleure puissance) et quittent l'ancien ;
+les malus restent sur leur porteur et **tiquent même en réserve** (§19).
 
 | statut | effet | source / suppression |
 |---|---|---|
 | burn | 4 % PV max par tour | Dragons, arme… ; cleanse/purifie |
 | poison | 3 % PV max par tour | Liche (30 %) ; purifie |
 | curse | dégâts infligés ×0,75 | Démon (tous les 5 coups) ; cleanse/purifie |
-| def | dégâts subis ×0,5 | sorts/potions Bouclier |
-| rage | dégâts infligés ×1,3 | Cri de Guerre, Philtre de Furie |
+| def | dégâts subis ×0,5 (**×0,4 et 6t via le Mur de Pierre du tank**) | sorts/potions Bouclier |
+| rage | dégâts infligés ×1,3 (**×1,5 et 6t via le Cri de Guerre du tank**) — s'applique aux attaques de base ET aux sorts | Cri de Guerre, Philtre de Furie |
+| rng | **portée d'attaque +`floor(bpow.rng)`** (Cri de Guerre du tank : **+0,5/niveau de compétence** aux AUTRES héros, 6t — 1 case réelle tous les 2 niveaux) | Cri de Guerre du tank |
 | dodge | esquive le prochain coup (consommé) | Riposte/Esquive |
 | stun | **le prochain tour est perdu** (toute action → endTurn) | Orc (25 % sur charge) |
 | slow | n'agit qu'un tour sur deux (tours impairs) | Roi Démon nova (25 %, **équipe entière**) |
 
-Ordre de réduction dans `hurtPlayer` : dodge (annule) → def ×0,5 → pierre ×(1−min(0,7 ; 0,15×lvl)) →
-protectrice ×0,9 → `max(1, round(dmg))`. PV ≤ 0 → `gameOver()`.
+**Buffs NON CUMULABLES** (`applyBuff`) : relancer le même buff rafraîchit la durée (la plus
+longue) et conserve la **meilleure** puissance — jamais additionnée (Cri ×1,5 puis potion ×1,3
+restent ×1,5 ; bouclier : la plus faible part de dégâts subis gagne). Les potions de Furie et du
+Bastion passent par le même mécanisme.
+
+**Panneau des buffs** (`#buffs`, haut gauche, `updateBuffBar` appelée par `updateHUD`) : une
+puce par buff actif du héros actif (icône, nom, durée en tours) ; **au survol** (`title`) :
+le bonus exact et la durée restante. Caché sans buff. La protection du **Gardien du Bastion**
+y apparaît aussi (durée = `G.guardTurns`).
+
+**🛡 Gardien du Bastion** (sort t8 du tank, effet `guard`) : `G.guardian` (référence au tank) +
+`G.guardTurns` (initialisé à 4, décrémenté dans `endTurn` → **3 tours pleins après le sien**).
+Pendant ce délai, `hurtPlayer` **redirige vers le tank tous les dégâts destinés aux autres
+héros** (le gardien peut être en réserve ; son propre bouclier `bpow.def` s'applique ;
+esquive/dodge NON consommée chez la victime). Gardien KO → `hp=0`, protection annulée
+immédiatement. Renvoi du gardien (`removeMember`) → protection annulée. Non sauvegardé
+(comme les buffs), remis à zéro par `startGame`/`loadGame`.
+
+Ordre de réduction dans `hurtPlayer` : **gardien (redirige tout, si actif)** → dodge (annule) →
+def ×`bpow.def` → pierre ×(1−min(0,7 ; 0,15×lvl)) → protectrice ×0,9 → `max(1, round(dmg))`.
+PV ≤ 0 → `gameOver()`.
 
 ## 18. Formules de combat du joueur
 
@@ -624,9 +707,17 @@ Marcher sur le portail ouvert → modale d'arme (`offerWeapon`) → à sa fermet
 - **Ordre au kill d'un Fragment** : recrue (si possible) → gainXp (niveaux en file) →
   évolution (si `fragments % 2 === 0`). La file garantit l'enchaînement
   niveau → recrue → évolution.
-- Menu principal (`showClassSelect`) : cartes des 4 classes (clic = `startGame`) + zone
+- Menu principal (`showClassSelect`) : cartes des 4 classes (clic = `startGame` **puis
+  `showTutorial()`**) + zone
   sauvegarde : « 📂 Continuer » (si sauvegarde locale valide, aperçu du héros actif) et
   « 📁 Charger depuis un fichier… » (input file caché, FileReader).
+- **Tutoriel de début de partie** (`showTutorial(page)`, `TUTO_PAGES` ×4) : déclenché par le
+  choix de classe d'une NOUVELLE partie (pas au chargement d'une sauvegarde, pas par
+  `startGame` seul). Pages : 1) objectif (150 étages, portail, Fragments) • 2) contrôles
+  (ZQSD, clic, **Shift+direction = avance différée**, touches 1-8, T/P) • 3) progression (niveaux, armes/fusions, recrues,
+  évolutions) • 4) survie (feedback couleurs, portée des monstres, potions, sauvegarde).
+  Navigation ◀ Précédent / Suivant ▶ (pagination x/4), dernier bouton « ⚔ Commencer
+  l'aventure ! », croix ✖ pour passer à tout moment.
 
 ## 22. Sauvegarde
 
@@ -656,7 +747,7 @@ format ids bruts et artéfacts de membres en ids → convertis en `{id, lvl:1}`,
 Armes sans `lvl` → 1, sans `cls` → classe du membre. Validation : membres avec classe connue,
 ids de compétences recherchés dans le pool (base + évolution), rangs bornés [0,5], PV bornés
 [0,max] (**0 = héros KO**, réanimable — le héros actif sauvegardé KO cède la tête au premier
-vivant), étage borné [0,250], niveaux bornés [1,8], ids d'artefacts connus, ≤ 4 membres.
+vivant), étage borné [0,150], niveaux bornés [1,8], ids d'artefacts connus, ≤ 4 membres.
 `reviveReady` (0 si absent : potion utilisable immédiatement).
 Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
 
@@ -666,13 +757,14 @@ Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
 |---|---|
 | ZQSD / WASD / Flèches | déplacement / attaque au contact |
 | **clic gauche (canvas)** | attaque de base 0 mana sur le monstre cliqué (portée de la classe) |
-| 1-7 | compétence (cible auto la plus proche visible à portée) |
+| 1-8 | compétence (cible auto la plus proche visible à portée) |
+| Shift + direction | **⏩ avance différée** (`queueMove`) : la direction est mise en file (`G.pendingMove`, badge `#pmBadge` en haut au milieu) et le déplacement s'exécute à la FIN du tour via `execPendingMove`, juste après l'action (attaque/sort/déplacement/attente) — frapper puis reculer d'une case dans le même tour. Shift+même direction = annulation. Bloquée par mur/monstre/bord (message, tour consommé) ; annulée si Position de tir (anchor) ; si elle mène au portail ouvert, `descend()` prend le relais et le tour s'interrompt ; vidée au changement d'étage ; non sauvegardée |
 | Espace | attendre un tour |
 | T | onglet 👥 Équipe |
 | souris | **icônes d'équipe** (HUD, sous 🧪) : changer de héros actif |
 | P | labo 🧪 & potions |
 
-HUD haut-droite : nom/emoji du héros actif, étage (X/250), **compteur de monstres restants**
+HUD haut-droite : nom/emoji du héros actif, étage (X/150), **compteur de monstres restants**
 (rouge, violet si boss, vert « ✓ aucun » si nettoyé), niveau + barre XP, barres PV/mana
 (**mana du réservoir commun de l'équipe**, libellé « équipe »), arme avec spécialité,
 boutons 💾/👥/🧪, **ligne d'équipe** (emojis cliquables, actif en doré #ffd54f).
@@ -685,29 +777,95 @@ Aide bas-droite : **repliable** — un bouton `#helpToggle` (« ❓ Aide ▾/▴
 préférence `localStorage['aide-ouverte']` restaurée au chargement) déploie le panneau
 `#helpBody` (transition `max-height` 0 → 260 px). Portail : cercle pulsé violet (🌀) ou gris (🔒).
 
+**Contour d'écran (feedback couleur)** : div `#vignette` (fixed, inset 0, `pointer-events:none`,
+z-index 60, opacité 0 au repos). `screenFlash(kind)` lui applique la classe `v-<kind>` (reset +
+reflow `offsetWidth` pour relancer l'animation CSS `vflash`, fondu 1 → 0 en 0,55 s ; 0,9 s pour
+le jaune) : **dégradé** double `box-shadow inset` (liseré 4 px + halo large). Déclencheurs —
+`v-red` 🔴 dégâts subis (`hurtPlayer`, tics de brûlure/poison sur le joueur) • `v-blue` 🔵 buff
+gagné (sorts `shield`/`rage`/`dodge`, potions Philtre de Furie et Breuvage du Bastion) •
+`v-green` 🟢 soin reçu (`healPlayer`, `healSilent`, seulement si h > 0) • `v-yellow` 🟡
+résurrection (Potion de Résurrection).
+
 ## 24. Rendu (`draw`)
 
-Fond #0b0b12 ; caméra centrée sur le héros actif (clamp aux bords) ; tuiles 26 px ;
-murs/sols deux tons (visible vs exploré-terni vs inconnu-noir) ; damier subtil ;
+### 24.0 Sprites (dossier `images/`)
+
+**Sources** : classes de base (`HERO_SPRITES` : mage/tank/épeiste/archer), évolutions avec
+sprite dédié (`EVO_SPRITES` : nécromancien, soigneur, mousquetaire, sniper, cowboy), monstres
+(`MONSTER_SPRITES`, 10 types). **Évolutions élémentaires** sans image dédiée
+(`EVO_ELEMENT`) : la couleur de l'élément (`TYPE_INFO`) est appliquée en **teinte**
+(α 0,45, `tintCanvas` via `source-atop` — seuls les pixels opaques) sur le sprite de la
+classe de base. **Dieu du Chaos** : dessiné **procéduralement** (`makeChaosGodSprite`,
+canvas 300×470 — aura radiale, robe nébuleuse constellée, yeux magenta incandescents,
+couronne de cristaux, six bras d'ombre) ; aucun fichier requis.
+
+**Traitement au chargement** (`loadSprite`, async, repli emoji tant que non prêt) :
+1. **retrait du fond** (`removeBackground`) : couleur de fond = moyenne des 4 coins,
+   remplissage (pile) depuis toute la bordure, tolérance 55 (somme des écarts RGB ≤ 165) ;
+2. **recadrage** (`cropToContent`) sur la boîte englobante des pixels opaques (α > 8).
+Mode `raw` (texture de mur uniquement) : image dessinée brute, sans détourage ni recadrage.
+
+**Embarquement** (`SPRITE_DATA`, régénéré par `python3 embed-sprites.py`) : toutes les images
+du dossier `images/` sont encodées **en data URI dans index.html** — le jeu fonctionne en
+double-clic (`file://`) sans dossier : en `file://`, une image de dossier rend le canvas
+« tainted » (cross-origin) et le retrait du fond échoue ; une data URI est same-origin.
+`loadSprite` utilise `SPRITE_DATA[file]`, sinon le dossier `images/` en repli. Ajouter ou
+remplacer une image → relancer le script puis recharger la page (Ctrl+F5).
+
+**Tailles** : monstres = hauteur en tuiles par type (`MONSTER_SCALE` : goblin 0,9 → roi
+démon 2,2, Dieu du Chaos 3,2 ; largeur selon le ratio du sprite, ancré bas-centre, pieds à
++0,42 tuile). **Héros = 1,5 × 3 tuiles** (boîte ×1,5 — héros plus grand et plus gros),
+ratio préservé (`min(1,5T/w, 3T/h)`), ancré bas-centre — la tête déborde de 2 tuiles vers
+le haut ; les couloirs de la génération (carrés 2×2 garantis) laissent la place au sprite.
+Barres de vie et icônes de statut repositionnées au-dessus du sprite effectif ; halo de boss
+dimensionné à la taille du monstre. **Nom du monstre** en petit (monospace gras, ~0,34 tuile,
+contour noir, **doré pour les bosses**) au-dessus de la barre de vie — les Fragments sont
+abrégés en « Fragment n°X » pour rester lisibles. Headless (pas d'`Image`) : le loader ne charge rien,
+l'emoji reste le repli — tous les tests passent sans fichiers.
+
+Fond #0b0b12 ; caméra centrée sur le héros actif (clamp aux bords) ; **tuiles `T` adaptées à
+l'écran** (`tileForScreen()` : `clamp(round(innerHeight/24), 40, 64)` — ~24 lignes visibles,
+minimum 40 px, recalculée au redimensionnement via `resize()` ; tout le rendu est
+proportionnel à T) ;
+murs/sols deux tons (visible vs exploré-terni vs inconnu-noir) ; **texture de mur** (`WALL_SPRITE`,
+`mur sprite.webp` dessinée brute, **AGRANDIE ×`WALL_ZOOM` (2)** : l'image couvre un bloc de
+2×2 tuiles, chaque tuile dessinant son quadrant selon `(x%2, y%2)` — texture continue entre
+les murs, voile sombre si seulement exploré ; repli deux tons si non chargée). Les murs
+n'ont PAS de faces directionnelles : seule la texture est visible ;
+damier subtil ;
 portail pulsé (`sin(now/300)`) ; monstres = emoji + barre de PV + anneaux de statut ;
 **sbires du Nécromancien** = emoji + halo violet pulsé (`rgba(186,104,200,…)`), barre de vie
 violet #ba68c8, compteur de tours restants `Nt` ;
 joueur = emoji + anneaux def (bleu) / rage (orange) ; **boussole** : triangle orienté
-(atan2) à 1,15 tuile du héros + distance en cases, alpha = life ; textes flottants
+(atan2) à 1,15 tuile du héros + distance en cases, alpha = life ; **animations d'attaque**
+(`G.anims`, poussées par `addAnim`, rendues juste avant les textes flottants puis filtrées à
+t ≥ 1 ; vitesse par type `ANIM_SPEED`, file plafonnée à 80) : **bolt** ⚡ projectile source →
+cible (orbe lumineux + traînée dégradée, easing, couleur de l'élément via `TYPE_INFO`) —
+sorts à portée ≥ 2, attaques à distance des monstres et attaque de base à distance (clic) ;
+**slash** 🗡 triple arc orienté vers
+la cible + éclair blanc (corps à corps joueur et monstres, orange si arme Brûlante) ;
+**ring** 💫 double onde de choc qui s'étend (aoe : bolt vers chaque ennemi à portée, tous
+touchés ; splash2 : les 2 plus proches seulement ; sorts self : bouclier/rage/soin/mana/levée).
+Les animations ne partent **que vers les cibles réellement touchées** (cible unique = un seul
+projectile sur `targets[0]`). textes flottants
 (dégâts, soins, événements, fondu). `requestAnimationFrame` en boucle. En fin de `draw` :
-`updateSkillbarAlpha()` — la **barre de sorts devient semi-transparente (opacité 0,4)** quand un
-monstre visible ou le portail exploré est dessiné sous son rectangle (fixed, centré, bas 10px ;
-transition CSS 0,2 s), sinon opacité 1 (et hors état 'play').
+`updateSkillbarAlpha()` / `updateHudAlpha()` (test partagé `entityUnderRect`) : la **barre de
+sorts** (bas, centrée) et la **carte du joueur / HUD** (haut droite) deviennent
+**semi-transparentes (opacité 0,4)** quand un
+monstre visible, le portail exploré **ou le héros actif** est dessiné sous leur rectangle
+(fixed ; transition CSS 0,2 s), sinon opacité 1 (et hors état 'play').
 
 ## 25. Équilibrage vérifié (simulations, bot par classe)
 
-- **Dieu du Chaos (étage 250, niveau ~280) : 10/10 pour les 4 classes** (PV restants 88-100 %,
+- **Dieu du Chaos (étage 150) : 10/10 pour les 4 classes** (PV restants 88-100 %,
   34-57 tours). Fragment niv 100 : mage ~4-7/10, tank/épeiste 10/10.
+  (Équilibrage à re-vérifier après les changements : 150 étages, monstres ×1,3 PV/atk.)
 - Philosophie : montée de niveau **lente** (XP ×0,09/niveau de monstre, boss ×3,
   `xpNext=45+40×(lvl−1)`) ; donjons denses ; boss Fragment = niveau actif + 2, ×2 PV ;
   Dieu = niveau actif + 5, ×1,5 PV, atk ×0,06/niveau ; monstres volent/régénèrent peu
   (drain liche ÷3, soins boss 2-5 %) ; le joueur compense avec équipe, artéfacts, potions.
-- Densité : 10-16 monstres (étages < 200), 8-12 (200-239), 6-10 (240-249).
+- Densité : 3-6 (étages < 10), 4-7 (10-17), 5-9 (18-29), 8-12 (30-59), 10-16 (60-119),
+  8-12 (120-143), 6-10 (144-149) — début de partie adouci.
 - **Aggro** : les monstres repèrent le joueur à **16 cases** avec ligne de vue (double du
   rayon d'origine) et le pourchassent sans relâche. Les monstres ne peuvent **jamais
   traverser les murs** (les pas diagonaux exigent les deux cases orthogonales libres).
