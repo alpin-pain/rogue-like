@@ -1,0 +1,1171 @@
+#!/usr/bin/env node
+/* =========================================================================
+   TESTS HEADLESS — Royaumes du Chaos
+   -------------------------------------------------------------------------
+   Charge le moteur du jeu (script inline de index.html) dans un DOM factice
+   (Node + vm), puis :
+     1. vérifie les mécaniques (tests unitaires, asserts) ;
+     2. simule des parties complètes avec un bot par classe (équilibre).
+
+   Usage :
+     node test.js            → tests unitaires + 1 simulation par classe
+     node test.js --sim 3    → tests unitaires + 3 simulations par classe
+     node test.js --unit     → tests unitaires seuls
+   ========================================================================= */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+/* ---------- 1. Extraire le moteur depuis index.html ---------- */
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+if (!scripts.length) { console.error('✖ Aucun <script> trouvé dans index.html'); process.exit(1); }
+let code = scripts.join('\n');
+
+/* ---------- 2. DOM factice ---------- */
+const ctxAny = new Proxy(function () {}, {
+  get: (t, k) => {
+    if (k === Symbol.toPrimitive) return () => 0;
+    if (k === 'width' || k === 'height') return 100;
+    return ctxAny;
+  },
+  set: () => true,
+  apply: () => ctxAny,
+});
+function mkEl(tag = 'div') {
+  const el = {
+    tagName: tag.toUpperCase(), style: {}, dataset: {}, files: [],
+    textContent: '', value: '', className: '', scrollTop: 0, scrollHeight: 0,
+    onclick: null, onkeydown: null,
+    _children: [], _html: '',
+    get innerHTML() { return this._html; },
+    set innerHTML(v) { this._html = String(v); this._children = []; },
+    get firstChild() { return this._children[0] || null; },
+    get children() { return this._children; },
+    appendChild(c) { this._children.push(c); return c; },
+    insertBefore(c) { this._children.unshift(c); return c; },
+    removeChild(c) { const i = this._children.indexOf(c); if (i >= 0) this._children.splice(i, 1); return c; },
+    addEventListener() {}, removeEventListener() {}, focus() {}, click() {},
+    getContext() { return ctxAny; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+  };
+  return el;
+}
+const elems = new Map();
+const documentStub = {
+  getElementById: id => { if (!elems.has(id)) elems.set(id, mkEl()); return elems.get(id); },
+  createElement: t => mkEl(t),
+  addEventListener() {}, removeEventListener() {},
+  body: mkEl('body'),
+};
+const sandbox = {
+  document: documentStub,
+  addEventListener() {}, removeEventListener() {},
+  innerWidth: 1024, innerHeight: 768,
+  requestAnimationFrame() { return 0; }, cancelAnimationFrame() {},
+  setTimeout() { return 0; }, clearTimeout() {},
+  setInterval() { return 0; }, clearInterval() {},
+  localStorage: {
+    _s: {},
+    getItem(k) { return (k in this._s) ? this._s[k] : null; },
+    setItem(k, v) { this._s[k] = String(v); },
+    removeItem(k) { delete this._s[k]; },
+  },
+  navigator: {}, performance: { now: () => Date.now() },
+  console, Math, JSON, Date, Object, Array, String, Number, Boolean, RegExp, Map, Set, Promise,
+};
+vm.createContext(sandbox);
+
+/* expose les symboles top-level du jeu pour les tests */
+code += `
+;globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INFO,
+  floorPool, makeMonster, manaCost, baseRange, damageMonster, startGame,
+  castSkill, tryMove, endTurn, descend, monsterAt, spawnFloor, updateHUD,
+  typeMult, elemBonus, cheb, healSilent, playerMelee, los, usePotion, craftPotion, setActive,
+  showLaboModal, showWeaponMenu, showArtifactMenu, wRankTag, fuseWeapons,
+  countFusions, fuseAll, screenFlash, hurtPlayer, healPlayer, addAnim,
+  monsterMeleeAttack, monsterRangedAttack, updateSkillbarAlpha, updateHudAlpha, showTutorial,
+  HERO_SPRITES, EVO_SPRITES, EVO_ELEMENT, MONSTER_SPRITES, MONSTER_SCALE, SPRITES, heroSprite,
+  SPRITE_DATA, WALL_SPRITE, applyBuff, updateBuffBar, queueMove,
+  get TILE(){ return T; },
+  resetUI:()=>{ modalOpen=false; G.state='play'; G.modalQueue.length=0; G.afterModal=null; } };`;
+
+try {
+  vm.runInContext(code, sandbox, { filename: 'index.html<script>' });
+} catch (e) {
+  console.error('✖ Le moteur du jeu plante au chargement :', e);
+  process.exit(1);
+}
+const T = sandbox.__T, G = T.G;
+
+/* ---------- 3. Mini framework d'asserts ---------- */
+let passed = 0, failed = 0;
+function ok(cond, label) {
+  if (cond) { passed++; console.log('  ✓ ' + label); }
+  else { failed++; console.log('  ✖ ' + label); }
+}
+function eq(a, b, label) { ok(Object.is(a, b), `${label} (${JSON.stringify(a)} ${Object.is(a, b) ? '==' : '!== ' + JSON.stringify(b)})`); }
+
+/* ---------- 4. Tests unitaires ---------- */
+function unitTests() {
+  console.log('\n── Tests unitaires : progression des étages (150) ──');
+  eq(T.floorPool(0).length, 0, 'floorPool(0) = aucun monstre (sanctuaire)');
+  eq(T.floorPool(1).join(), 'goblin', 'étages 1-5 : goblins');
+  eq(T.floorPool(5).join(), 'goblin', 'étage 5 : goblins');
+  eq(T.floorPool(6).join(), 'orc', 'étage 6 : orcs');
+  eq(T.floorPool(17).join(), 'orc', 'étage 17 : orcs');
+  ok(T.floorPool(30).includes('dragon') && T.floorPool(30).includes('squelette'), 'étage 30 : dragons + squelettes');
+  ok(T.floorPool(60).includes('liche') && T.floorPool(60).includes('chevalier'), 'étage 60 : liches + chevaliers');
+  ok(T.floorPool(90).includes('demon'), 'étage 90 : démons');
+  ok(T.floorPool(120).includes('granddemon'), 'étage 120 : grands démons');
+  eq(T.floorPool(144).join(), 'roidemon', 'étages 144-149 : gauntlet rois démons');
+  eq(T.floorPool(149).join(), 'roidemon', 'étage 149 : rois démons');
+  eq(T.floorPool(150).length, 0, 'floorPool(150) = vide (Dieu du Chaos géré à part)');
+
+  console.log('\n── Tests unitaires : PV et dégâts des monstres (×1.3) ──');
+  const g = T.makeMonster('goblin', 0, 0, 1);
+  eq(g.maxhp, 26, 'goblin niv 1 : 26 PV (20 × 1.3)');
+  eq(g.atk, 5, 'goblin niv 1 : 5 att (4 × 1.3)');
+  const o = T.makeMonster('orc', 0, 0, 1);
+  eq(o.maxhp, 49, 'orc niv 1 : 49 PV (38 × 1.3)');
+  eq(o.atk, 9, 'orc niv 1 : 9 att (7 × 1.3)');
+  const d = T.makeMonster('demon', 0, 0, 1);
+  eq(d.maxhp, 75, 'démon niv 1 : 75 PV (58 × 1.3)');
+  eq(d.atk, 16, 'démon niv 1 : 16 att (12 × 1.3)');
+  const cg = T.makeMonster('chaosgod', 0, 0, 1);
+  eq(cg.atk, 17, 'Dieu du Chaos niv 1 : 17 att (13 × 1.3)');
+  const boss1 = T.makeMonster('fragment', 0, 0, 1, true, 1);
+  eq(boss1.maxhp, Math.round(130 * 1.3 * 1.5), 'Fragment n°1 : PV = base × 1.3 × 1.5 (premiers bosses adoucis)');
+  const boss5 = T.makeMonster('fragment', 0, 0, 1, true, 5);
+  eq(boss5.maxhp, Math.round(130 * 1.3 * 2), 'Fragment n°5 : PV = base × 1.3 × 2 (boss standard)');
+
+  console.log('\n── Tests unitaires : surcoût de mana non-mage (×1.5) ──');
+  const mage = { cls: 'mage' }, tank = { cls: 'tank' }, epe = { cls: 'epeiste' }, arc = { cls: 'archer' };
+  eq(T.manaCost(mage, { mana: 8 }), 8, 'mage : Boule de Feu 8 → 8 (tarif de base)');
+  eq(T.manaCost(tank, { mana: 6 }), 9, 'tank : Frappe de Bouclier 6 → 9');
+  eq(T.manaCost(epe, { mana: 8 }), 12, 'épeiste : Lame de Vent 8 → 12');
+  eq(T.manaCost(arc, { mana: 3 }), 5, 'archer : Tir à l\'Arc 3 → 5');
+  eq(T.manaCost(mage, { mana: 20 }), 20, 'mage : compétence chère 20 → 20');
+
+  console.log('\n── Tests unitaires : vol de vie de l\'épeiste ──');
+  /* mise en place : partie épeiste, monstres vidés, héros blessé */
+  T.startGame('epeiste');
+  const p = G.player;
+  G.monsters = [];
+
+  /* a) mise à mort sans menace → 10 % du coup fatal */
+  p.hp = 10;
+  let m1 = T.makeMonster('goblin', p.x + 1, p.y, 1);
+  G.monsters.push(m1);
+  let hpBefore = p.hp;
+  let final = T.damageMonster(m1, m1.maxhp, 'normal');
+  let expected = Math.min(p.maxhp - hpBefore, Math.round(final * 0.10));
+  eq(p.hp - hpBefore, expected, `mise à mort isolée : +${p.hp - hpBefore} PV = 10 % du coup fatal (${final} dgts)`);
+  ok(!G.monsters.includes(m1), 'le monstre tué est bien retiré du plateau');
+
+  /* b) ennemi vivant à ≤ 3 cases → vol de vie réduit de moitié */
+  p.hp = 10;
+  let m2 = T.makeMonster('goblin', p.x + 1, p.y, 1);       // victime (adjacente)
+  let menace = T.makeMonster('orc', p.x + 3, p.y, 1);      // menace vivante à 3 cases
+  G.monsters.push(m2, menace);
+  hpBefore = p.hp;
+  final = T.damageMonster(m2, m2.maxhp, 'normal');
+  expected = Math.min(p.maxhp - hpBefore, Math.round(final * 0.10 * 0.5));
+  eq(p.hp - hpBefore, expected, `menace à 3 cases : +${p.hp - hpBefore} PV = vol de vie ÷ 2`);
+
+  /* c) le squelette se relève → vol de vie ANNULÉ */
+  p.hp = 10;
+  let sq = T.makeMonster('squelette', p.x + 1, p.y, 1);
+  G.monsters.push(sq);
+  hpBefore = p.hp;
+  T.damageMonster(sq, 999, 'normal');
+  eq(p.hp, hpBefore, 'réanimation du squelette : aucun PV volé');
+  ok(sq.hp > 0 && sq.revived, `le squelette s'est relevé (${sq.hp}/${sq.maxhp} PV)`);
+
+  /* d) coup NON fatal → aucun vol de vie */
+  p.hp = 10;
+  let m3 = T.makeMonster('dragon', p.x + 1, p.y, 1);
+  G.monsters.push(m3);
+  hpBefore = p.hp;
+  T.damageMonster(m3, 5, 'normal');
+  eq(p.hp, hpBefore, 'coup non fatal : aucun PV volé');
+  G.monsters = [];
+
+  console.log('\n── Tests unitaires : portées et peuplement spécial ──');
+  eq(T.baseRange({ cls: 'epeiste' }), 3, 'portée de base épeiste : 3');
+  eq(T.baseRange({ cls: 'mage' }), 5, 'portée de base mage : 5');
+
+  T.startGame('mage');
+  G.floor = 10; G.monsters = []; G.exit = { x: 1, y: 1 };
+  T.spawnFloor();
+  ok(G.monsters.some(m => m.type === 'fragment' && m.isBoss), 'étage 10 : boss Fragment présent');
+  const frag = G.monsters.find(m => m.type === 'fragment');
+  eq(frag.mL, 2, 'Fragment n°1 : niveau fixe 2 (adouci, calé sur la progression)');
+  ok(G.exitLocked, 'étage 10 : portail scellé par le boss');
+  G.floor = 150; G.monsters = [];
+  T.spawnFloor();
+  ok(G.monsters.some(m => m.type === 'chaosgod'), 'étage 150 : le Dieu du Chaos est présent');
+  G.floor = 1; G.monsters = [];
+}
+
+/* ---------- 4octo. Tests unitaires : génération 2×2 (sprites héros 1×2) ---------- */
+function genTests() {
+  console.log('\n── Tests unitaires : passages 2×2 minimum (génération d\'étage) ──');
+  for (let run = 0; run < 5; run++) {
+    T.startGame('mage');
+    T.resetUI();
+    /* 1. toute case praticable fait partie d'un carré 2×2 ouvert */
+    let narrow = [];
+    for (let y = 1; y < 49; y++) for (let x = 1; x < 49; x++) {
+      if (G.map[y][x] !== 0) continue;
+      const ok2 = (G.map[y][x+1]===0&&G.map[y+1][x]===0&&G.map[y+1][x+1]===0)
+                || (G.map[y][x-1]===0&&G.map[y+1][x]===0&&G.map[y+1][x-1]===0)
+                || (G.map[y-1][x]===0&&G.map[y][x+1]===0&&G.map[y-1][x+1]===0)
+                || (G.map[y-1][x]===0&&G.map[y][x-1]===0&&G.map[y-1][x-1]===0);
+      if (!ok2) narrow.push(x + ',' + y);
+    }
+    eq(narrow.length, 0, `run ${run + 1} : aucune case hors d'un carré 2×2 (étroites : ${narrow.slice(0, 4).join(' ') || 'aucune'})`);
+    /* 2. la carte reste connexe : BFS depuis le héros atteint TOUTE case ouverte */
+    const seen = Array.from({ length: 50 }, () => Array(50).fill(false));
+    const q = [[G.player.x, G.player.y]];
+    seen[G.player.y][G.player.x] = true;
+    let reached = 0, total = 0;
+    while (q.length) {
+      const [cx, cy] = q.pop(); reached++;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx>=0&&ny>=0&&nx<50&&ny<50&&G.map[ny][nx]===0&&!seen[ny][nx]) { seen[ny][nx]=true; q.push([nx,ny]); }
+      }
+    }
+    for (let y = 0; y < 50; y++) for (let x = 0; x < 50; x++) if (G.map[y][x] === 0) total++;
+    eq(reached, total, `run ${run + 1} : connexité préservée (${reached}/${total} cases atteignables)`);
+    /* 3. le portail est atteignable */
+    ok(seen[G.exit.y][G.exit.x], `run ${run + 1} : le portail est accessible depuis le départ`);
+  }
+  G.floor = 1; G.monsters = [];
+  T.resetUI();
+}
+
+/* ---------- 4bis. Tests d'intégration : menus du labo (armes & artéfacts) ---------- */
+function laboTests() {
+  console.log('\n── Tests d\'intégration : menus d\'objets du labo ──');
+  const modal = documentStub.getElementById('modal');
+  const findBtn = re => modal._children.filter(c => typeof c.onclick === 'function')
+    .find(c => re.test(String(c.innerHTML)));
+
+  T.startGame('mage');
+  T.resetUI();
+  G.bag.weapons = [
+    { name: 'Lame Test', flat: 5, pct: 30, epic: false, floor: 1, spec: 'vampirique', cls: 'mage', lvl: 1 },
+    { name: 'Lame Test', flat: 5, pct: 30, epic: false, floor: 1, spec: 'vampirique', cls: 'mage', lvl: 1 },
+  ];
+  G.bag.artifacts = [{ id: 'coeur', lvl: 1 }, { id: 'coeur', lvl: 1 }];
+
+  /* rangs d'arme 1-8 */
+  eq(T.wRankTag({ lvl: 1 }), 'rang 1/8 ★☆☆☆☆☆☆☆', 'wRankTag : rang 1 sur 8 (étoiles)');
+  eq(T.wRankTag({ lvl: 8 }), 'rang 8/8 ★★★★★★★★', 'wRankTag : rang MAX 8 sur 8');
+  eq(T.wRankTag({}), 'rang 1/8 ★☆☆☆☆☆☆☆', 'wRankTag : arme sans niveau → rang 1');
+
+  /* labo : entrées cliquables */
+  T.showLaboModal();
+  const wEntry = findBtn(/Lame Test/);
+  ok(!!wEntry, 'labo : l\'arme du sac est une entrée cliquable');
+  const aEntry = findBtn(/Cœur de Titan/);
+  ok(!!aEntry, 'labo : l\'artéfact du sac est une entrée cliquable');
+
+  /* menu de l'arme : équiper / fusionner / spécialité */
+  wEntry.onclick();
+  ok(/rang 1\/8/.test(modal._html), 'menu de l\'arme : rang 1/8 affiché');
+  ok(/Spécialité/.test(modal._html) && /Vampirique/.test(modal._html), 'menu de l\'arme : spécialité affichée');
+  ok(!!findBtn(/Équiper cette arme/), 'menu de l\'arme : bouton Équiper');
+  const wFuse = findBtn(/Fusionner 2×/);
+  ok(!!wFuse, 'menu de l\'arme : bouton Fusionner (2 exemplaires identiques)');
+  wFuse.onclick();
+  ok(G.bag.weapons.length === 1 && G.bag.weapons[0].lvl === 2, 'fusion depuis le menu : il reste 1 arme, rang 2');
+  ok(/rang 2\/8/.test(T.wRankTag(G.bag.weapons[0])), 'l\'arme fusionnée est de rang 2/8');
+
+  /* équipement de l'arme via le menu */
+  T.showLaboModal();
+  findBtn(/Lame Test/).onclick();
+  findBtn(/Équiper cette arme/).onclick();
+  const heroW = findBtn(/🧙|Mage/);
+  ok(!!heroW, 'équipement de l\'arme : choix du héros proposé');
+  heroW.onclick();
+  ok(G.player.weapon && G.player.weapon.name === 'Lame Test' && G.player.weapon.lvl === 2, 'l\'arme de rang 2 est équipée sur le héros');
+
+  /* menu de l'artéfact : équiper / fusionner / retirer */
+  T.showLaboModal();
+  findBtn(/Cœur de Titan/).onclick();
+  ok(/Niveau 1\/8/.test(modal._html), 'menu de l\'artéfact : niveau 1/8 affiché');
+  ok(!!findBtn(/Équiper/), 'menu de l\'artéfact : bouton Équiper');
+  const aFuse = findBtn(/Fusionner 2×/);
+  ok(!!aFuse, 'menu de l\'artéfact : bouton Fusionner');
+  aFuse.onclick();
+  ok(G.bag.artifacts.length === 1 && G.bag.artifacts[0].lvl === 2, 'fusion de l\'artéfact : il reste 1 artéfact, niveau 2');
+
+  T.showLaboModal();
+  findBtn(/Cœur de Titan/).onclick();
+  findBtn(/Équiper/).onclick();
+  const heroA = findBtn(/🧙|Mage/);
+  ok(!!heroA, 'équipement de l\'artéfact : choix du héros proposé');
+  const maxhpBefore = G.player.maxhp;
+  heroA.onclick();
+  ok(G.player.artifacts.some(a => a.id === 'coeur' && a.lvl === 2), 'l\'artéfact niveau 2 est équipé');
+  eq(G.player.maxhp - maxhpBefore, 80, 'Cœur de Titan niv 2 : +80 PV max (40 × 2)');
+
+  /* retrait de l'artéfact via le menu de l'artéfact équipé */
+  T.showLaboModal();
+  findBtn(/Cœur de Titan/).onclick();
+  const retirer = findBtn(/Retirer/);
+  ok(!!retirer, 'menu de l\'artéfact équipé : bouton Retirer');
+  retirer.onclick();
+  ok(!G.player.artifacts.length && G.bag.artifacts.some(a => a.id === 'coeur' && a.lvl === 2), 'l\'artéfact est retiré et retourne au sac');
+
+  /* TOUT FUSIONNER : bouton + fusion en cascade (armes et artéfacts) */
+  G.bag.weapons = [
+    { name: 'Lame Test', flat: 5, pct: 30, epic: false, floor: 1, spec: 'vampirique', cls: 'mage', lvl: 1 },
+    { name: 'Lame Test', flat: 5, pct: 30, epic: false, floor: 1, spec: 'vampirique', cls: 'mage', lvl: 1 },
+    { name: 'Lame Test', flat: 5, pct: 30, epic: false, floor: 1, spec: 'vampirique', cls: 'mage', lvl: 1 },
+    { name: 'Lame Test', flat: 5, pct: 30, epic: false, floor: 1, spec: 'vampirique', cls: 'mage', lvl: 1 },
+  ];
+  G.bag.artifacts = [{ id: 'coeur', lvl: 1 }, { id: 'coeur', lvl: 1 }];
+  eq(T.countFusions(), 4, 'countFusions : 4× lame rang 1 + 2× cœur niv 1 = 4 fusions en cascade');
+  T.resetUI();  // le clic « Retirer » avait rouvert le labo dans son callback
+  T.showLaboModal();
+  const allBtn = findBtn(/TOUT FUSIONNER/);
+  ok(!!allBtn, 'labo : bouton TOUT FUSIONNER présent (compte les fusions possibles)');
+  ok(/\(4 fusions possibles\)/.test(String(allBtn.innerHTML)), 'TOUT FUSIONNER : le bouton affiche le compte (4)');
+  allBtn.onclick();
+  ok(G.bag.weapons.length === 1 && G.bag.weapons[0].lvl === 3, 'TOUT FUSIONNER : 4 lames rang 1 → 1 lame rang 3 (cascade)');
+  ok(G.bag.artifacts.length === 1 && G.bag.artifacts[0].lvl === 2, 'TOUT FUSIONNER : 2 cœurs niv 1 → 1 cœur niv 2');
+  eq(T.countFusions(), 0, 'countFusions : plus rien à fusionner après TOUT FUSIONNER');
+  T.showLaboModal();
+  ok(!findBtn(/TOUT FUSIONNER/), 'labo : bouton TOUT FUSIONNER absent quand il n\'y a aucune fusion possible');
+  T.fuseAll();  // sans doublons : ne fait rien, ne crashe pas
+  ok(G.bag.weapons.length === 1 && G.bag.artifacts.length === 1, 'fuseAll sans doublon : le sac est inchangé');
+
+  T.resetUI();
+  G.bag.weapons = []; G.bag.artifacts = [];
+}
+
+/* ---------- 4ter. Tests d'intégration : contour d'écran (feedback couleur) ---------- */
+function vignetteTests() {
+  console.log('\n── Tests d\'intégration : contour d\'écran (feedback couleur) ──');
+  const modal = documentStub.getElementById('modal');
+  const vignette = documentStub.getElementById('vignette');
+  const findBtn = re => modal._children.filter(c => typeof c.onclick === 'function')
+    .find(c => re.test(String(c.innerHTML)));
+
+  T.startGame('tank');
+  T.resetUI();
+  G.monsters = [];
+  const p = G.player;
+
+  /* rouge : dégât subi */
+  const hpBefore = p.hp;
+  T.hurtPlayer(10, 'normal', 'Gobelin Test');
+  eq(p.hp, hpBefore - 10, 'hurtPlayer : 10 dégâts appliqués');
+  eq(vignette.className, 'v-red', 'dégât subi : contour ROUGE déclenché');
+
+  /* vert : soin reçu */
+  T.healPlayer(20);
+  ok(p.hp > hpBefore - 10, 'healPlayer : PV restaurés');
+  eq(vignette.className, 'v-green', 'soin reçu : contour VERT déclenché');
+  T.screenFlash('red');                     // flash rouge de référence
+  p.hp = p.maxhp; T.healPlayer(20);         // soin à PV max : h=0, pas de flash
+  eq(vignette.className, 'v-red', 'soin à PV max (h=0) : aucun flash vert déclenché');
+
+  /* bleu : buff (Mur de Pierre, tank — effet self, aucune cible requise) */
+  p.skills = T.SKILLS.tank.slice(0, 2).map(d => ({ def: d, up: 0, cool: 0 }));   // niveau 1 : 1 seul sort connu, on force les 2 premiers
+  const t2 = p.skills.findIndex(s => s.def.id === 't2');
+  ok(t2 >= 0, 'le tank connaît Mur de Pierre (t2)');
+  G.mana = 100;
+  T.castSkill(t2);
+  ok(p.statuses.def > 0, 'Mur de Pierre : statut bouclier actif');
+  eq(vignette.className, 'v-blue', 'buff gagné : contour BLEU déclenché');
+
+  /* jaune : résurrection d'un héros KO */
+  G.floor = 5; G.reviveReady = 0;
+  G.potions.revive = 1;
+  const ko = { name:'Recrue Test', emoji:'🧙', cls:'mage', level:2, maxhp:100, hp:0,
+    x:p.x, y:p.y, face:[0,1], statuses:{}, skills:[], artifacts:[], weapon:null };
+  G.team.push(ko);
+  T.usePotion('revive');
+  const reviveBtn = findBtn(/Réanimer/);
+  ok(!!reviveBtn, 'potion de Résurrection : choix du héros KO proposé');
+  reviveBtn.onclick();
+  ok(ko.hp > 0, 'le héros KO est réanimé (50% PV)');
+  eq(G.potions.revive, 0, 'la potion de Résurrection est consommée');
+  eq(vignette.className, 'v-yellow', 'résurrection : contour JAUNE déclenché');
+  G.team.pop();
+
+  T.resetUI();
+}
+
+/* ---------- 4quater. Tests d'intégration : animations d'attaque ---------- */
+function animTests() {
+  console.log('\n── Tests d\'intégration : animations d\'attaque (bolt / slash / ring) ──');
+  const flat = () => Array.from({ length: 50 }, () => Array(50).fill(0));
+  const seen = () => Array.from({ length: 50 }, () => Array(50).fill(true));
+  const mkMon = (x, y, type = 'goblin') => ({ type, def: T.MONSTERS[type], name: T.MONSTERS[type].name,
+    emoji: T.MONSTERS[type].emoji, x, y, hp: 500, maxhp: 500, atk: 4, range: 3, mL: 1,
+    statuses: { burn: 0, slow: 0, root: 0, stun: 0, shield: 0 }, revived: false, cd: 0,
+    summons: 0, active: false, isBoss: false });
+
+  /* slash : attaque de base au corps à corps */
+  T.startGame('mage');
+  T.resetUI();
+  G.map = flat(); G.vis = seen(); G.monsters = []; G.anims = [];
+  const p = G.player;
+  const near = mkMon(p.x + 1, p.y);
+  G.monsters.push(near);
+  T.playerMelee(near);
+  ok(G.anims.some(a => a.kind === 'slash' && a.x1 === near.x && a.y1 === near.y && a.x0 === p.x),
+    'attaque de base melee : animation slash du héros vers la cible');
+
+  /* bolt : sort de dégât (Boule de Feu, portée 4 < cap 5 du mage) — frappe les
+     2 ennemis les plus proches (compétences de dégât = mini-zone), AUCUNE
+     animation ni dégât sur les suivants */
+  const far = mkMon(p.x + 3, p.y);
+  const beyond = mkMon(p.x + 4, p.y);       // 3e ennemi : ni touché ni animé
+  G.monsters.push(far, beyond);
+  const farHpBefore = far.hp, beyondHpBefore = beyond.hp;
+  const nearX = near.x, nearY = near.y, farX = far.x, farY = far.y;
+  const beyondX = beyond.x, beyondY = beyond.y;   // positions AU MOMENT DU LANCER
+  G.anims = []; G.mana = 100;
+  const m1 = p.skills.findIndex(s => s.def.id === 'm1');
+  ok(m1 >= 0, 'le mage connaît Boule de Feu (m1)');
+  T.castSkill(m1);
+  const myBolts = () => G.anims.filter(a => a.kind === 'bolt' && a.x0 === p.x && a.y0 === p.y);
+  eq(myBolts().length, 2, 'sort de dégât : projectiles vers les 2 ennemis les plus proches');
+  ok(myBolts().some(a => a.x1 === nearX && a.y1 === nearY) && myBolts().some(a => a.x1 === farX && a.y1 === farY),
+    'les projectiles visent les 2 cibles effectivement touchées (les plus proches)');
+  ok(far.hp < farHpBefore, 'compétence de dégât : le 2e ennemi le plus proche est bien touché');
+  ok(beyond.hp === beyondHpBefore && !G.anims.some(a => a.x1 === beyondX && a.y1 === beyondY),
+    'aucune animation ni dégât sur le 3e ennemi (hors des 2 plus proches)');
+
+  /* attaque de base À DISTANCE : trait bolt (et non un slash posé au loin) */
+  G.anims = [];
+  T.playerMelee(far);
+  const pa = G.anims.find(a => a.x1 === far.x && a.y1 === far.y);
+  ok(!!pa && pa.kind === 'bolt', 'attaque de base à distance : animation bolt (trait) vers la cible cliquée');
+
+  /* splash2 (Rafale Tranchante) : animations sur les 2 plus proches SEULEMENT */
+  G.monsters = []; G.anims = [];
+  const e1 = mkMon(p.x + 1, p.y), e2 = mkMon(p.x + 2, p.y), e3 = mkMon(p.x + 3, p.y);
+  G.monsters.push(e1, e2, e3);
+  p.skills = T.SKILLS.mage.slice(0, 3).map(d => ({ def: d, up: 0, cool: 0 }));
+  G.mana = 100;
+  const m3 = p.skills.findIndex(s => s.def.id === 'm3');
+  const e1X = e1.x, e2X = e2.x, e3X = e3.x;
+  T.castSkill(m3);
+  eq(myBolts().length, 2, 'splash2 : exactement 2 projectiles (les 2 cibles frappées)');
+  ok(G.anims.some(a => a.kind === 'bolt' && a.x1 === e1X) && G.anims.some(a => a.kind === 'bolt' && a.x1 === e2X),
+    'splash2 : les projectiles visent les 2 ennemis les plus proches');
+  ok(!G.anims.some(a => a.x1 === e3X && a.y1 === e3.y), 'splash2 : aucune animation sur le 3e ennemi (non ciblé)');
+
+  /* ring : buff self (Mur de Pierre, tank) */
+  T.startGame('tank');
+  T.resetUI();
+  G.map = flat(); G.vis = seen(); G.monsters = []; G.anims = [];
+  G.player.skills = T.SKILLS.tank.slice(0, 2).map(d => ({ def: d, up: 0, cool: 0 }));
+  G.mana = 100;
+  T.castSkill(1);   // t2 Mur de Pierre
+  ok(G.anims.some(a => a.kind === 'ring' && a.x1 === G.player.x && a.y1 === G.player.y),
+    'buff self (Mur de Pierre) : animation ring sur le lanceur');
+
+  /* attaques des monstres : bolt (distance) et slash (melee) vers le joueur */
+  G.anims = [];
+  const li = mkMon(G.player.x + 4, G.player.y, 'liche');
+  T.monsterRangedAttack(li);
+  ok(G.anims.some(a => a.kind === 'bolt' && a.x0 === li.x && a.x1 === G.player.x),
+    'attaque à distance du monstre : animation bolt vers le joueur');
+  G.anims = [];
+  const gob = mkMon(G.player.x + 1, G.player.y);
+  T.monsterMeleeAttack(gob);
+  ok(G.anims.some(a => a.kind === 'slash' && a.x0 === gob.x && a.x1 === G.player.x),
+    'attaque melee du monstre : animation slash vers le joueur');
+
+  /* garde-fou : maximum 80 animations en file */
+  G.anims = [];
+  for (let i = 0; i < 100; i++) T.addAnim({ kind: 'ring', x1: 0, y1: 0 });
+  eq(G.anims.length, 80, 'addAnim : file plafonnée à 80 animations simultanées');
+
+  /* barre de sorts semi-transparente quand le JOUEUR passe dessous (comme les monstres) */
+  const cvEl = documentStub.getElementById('game');
+  cvEl.width = 1000; cvEl.height = 800;          // barre : byTop = 800-10-90 = 710
+  const bar = documentStub.getElementById('skillbar');
+  const TT = T.TILE;                             // tuile adaptée à l'écran (≥ 40, 26 impossible)
+  ok(TT >= 40, `tuile adaptée à l'écran : minimum 40 px (actuellement ${TT})`);
+  G.monsters = [];
+  /* camX/camY restent 0 en headless (draw ne tourne pas) : place le héros DANS le
+     rectangle de la barre — position calculée depuis TT, valable pour toute taille */
+  G.player.x = Math.round((cvEl.width / 2 - TT / 2) / TT);                // px ≈ centre écran
+  G.player.y = Math.round((cvEl.height - 10 - 90 + 20 - TT / 2) / TT);    // py dans la barre
+  T.updateSkillbarAlpha();
+  eq(bar.style.opacity, '0.4', 'joueur sous la barre de sorts : semi-transparence (0.4)');
+  G.player.y = 5;                                // py en haut de l'écran : loin de la barre
+  T.updateSkillbarAlpha();
+  eq(bar.style.opacity, '1', 'joueur loin de la barre : opacité normale (1)');
+
+  /* CARTE DU JOUEUR (HUD, haut droite) : même principe — monstre, héros ou portail dessous */
+  const hud = documentStub.getElementById('hud');
+  const TT2 = T.TILE;
+  const hx = cvEl.width - 12 - 250, hy = 12, hh = 240;        // hud : fixed top:12 right:12
+  const inHud = (x, y) => { const px = x * TT2 + TT2 / 2, py = y * TT2 + TT2 / 2;
+    return px > hx - TT2 && px < hx + 250 + TT2 && py > hy - TT2 && py < hy + hh + TT2; };
+  const hudX = Math.round((hx + 125 - TT2 / 2) / TT2);        // centre horizontal du HUD
+  G.map = flat(); G.vis = seen(); G.explored = seen(); G.monsters = [];
+  const hm = mkMon(hudX, Math.round((hy + 100 - TT2 / 2) / TT2));   // monstre sous le HUD
+  G.monsters.push(hm);
+  ok(inHud(hm.x, hm.y), 'garde-fou : le monstre de test est bien sous le HUD');
+  T.updateHudAlpha();
+  eq(hud.style.opacity, '0.4', 'monstre visible sous la carte du joueur : semi-transparence (0.4)');
+  G.monsters = [];                                            // le héros passe sous le HUD
+  G.player.x = hudX; G.player.y = Math.round((hy + 100 - TT2 / 2) / TT2);
+  T.updateHudAlpha();
+  eq(hud.style.opacity, '0.4', 'héros sous la carte du joueur : semi-transparence (0.4)');
+  G.exit = { x: hudX, y: Math.round((hy + 100 - TT2 / 2) / TT2) };   // portail exploré dessous
+  G.player.x = 5; G.player.y = 5;
+  T.updateHudAlpha();
+  eq(hud.style.opacity, '0.4', 'portail exploré sous la carte du joueur : semi-transparence (0.4)');
+  G.exit = { x: 5, y: 5 };                                    // rien dessous
+  T.updateHudAlpha();
+  eq(hud.style.opacity, '1', 'rien sous la carte du joueur : opacité normale (1)');
+
+  T.resetUI();
+  G.monsters = []; G.map = null; G.vis = null;
+}
+
+/* ---------- 4quinquies. Tests d'intégration : tutoriel de début de partie ---------- */
+function tutoTests() {
+  console.log('\n── Tests d\'intégration : tutoriel de début de partie ──');
+  const modal = documentStub.getElementById('modal');
+  const findBtn = re => modal._children.filter(c => typeof c.onclick === 'function')
+    .find(c => re.test(String(c.innerHTML)));
+
+  /* startGame seul n'ouvre PAS le tuto (c'est le clic sur une classe qui le déclenche) */
+  T.startGame('mage');
+  ok(G.state === 'play' && !/tutoriel/.test(modal._html), 'startGame seul : pas de tutoriel (réservé au choix de classe)');
+
+  /* page 1 : accueil et objectif */
+  T.resetUI();
+  T.showTutorial();
+  ok(G.state === 'modal', 'showTutorial : ouvre une modale');
+  ok(/Bienvenue/.test(modal._html) && /150 étages/.test(modal._html), 'page 1 : accueil + objectif (150 étages, Dieu du Chaos)');
+  ok(/page 1\/4/.test(modal._html), 'page 1 : pagination affichée (1/4)');
+  ok(!!findBtn(/Suivant/), 'page 1 : bouton Suivant');
+  ok(!findBtn(/Précédent/), 'page 1 : pas de bouton Précédent');
+
+  /* navigation */
+  findBtn(/Suivant/).onclick();
+  ok(/Comment jouer/.test(modal._html) && /ZQSD/.test(modal._html), 'page 2 : contrôles (ZQSD, clic, touches 1-7)');
+  findBtn(/Précédent/).onclick();
+  ok(/Bienvenue/.test(modal._html), 'Précédent : retour à la page 1');
+  findBtn(/Suivant/).onclick();
+  findBtn(/Suivant/).onclick();
+  ok(/Devenir plus fort/.test(modal._html) && /Fragment/.test(modal._html), 'page 3 : progression (armes, recrues, évolutions)');
+
+  /* dernière page : Commencer l'aventure */
+  T.showTutorial(3);
+  ok(/Survivre/.test(modal._html) && /contour de l'écran/.test(modal._html), 'page 4 : survie (feedback couleurs, potions, sauvegarde)');
+  const go = findBtn(/Commencer l'aventure/);
+  ok(!!go, 'page 4 : bouton Commencer l\'aventure');
+  go.onclick();
+  ok(G.state === 'play', 'Commencer l\'aventure : la partie démarre (état play)');
+
+  /* le bot du harnais : fallback autoModals doit traverser le tuto (dernier bouton) */
+  T.showTutorial();
+  let guard = 0;
+  while ((G.state === 'modal') && guard++ < 20) {
+    const btns = modal._children.filter(c => typeof c.onclick === 'function');
+    const norm = b => String(b.innerHTML || '').toLowerCase();
+    const bad = b => /renvoyer|ranger|✖/.test(norm(b));
+    const btn = btns.reverse().find(b => !bad(b)) || btns[0];
+    btn.onclick();
+  }
+  ok(G.state === 'play', 'bot : le tutoriel est franchissable par le fallback autoModals');
+
+  T.resetUI();
+}
+
+/* ---------- 4nono. Tests : buffs du tank (durée, puissance, portée, non-cumul, panneau) ---------- */
+function buffTests() {
+  console.log('\n── Tests : buffs du tank (Cri de Guerre / Mur de Pierre, non-cumulables) ──');
+
+  /* applyBuff : non-cumul — durée la plus longue, puissance la meilleure, jamais additionnée */
+  const bp = { statuses: { rage: 0, def: 0, rng: 0 }, bpow: { rage: 1.3, def: 0.5, rng: 0 } };
+  T.applyBuff(bp, 'rage', 6, 1.5);
+  eq(bp.statuses.rage, 6, 'applyBuff rage : durée 6t');
+  eq(bp.bpow.rage, 1.5, 'applyBuff rage : puissance ×1,5');
+  T.applyBuff(bp, 'rage', 3, 1.3);                    // potion de Furie par-dessus
+  eq(bp.statuses.rage, 6, 'non-cumul : la durée reste la plus longue (6t, pas 9t ni 3t)');
+  eq(bp.bpow.rage, 1.5, 'non-cumul : la puissance reste la meilleure (×1,5, pas ×2,8)');
+  T.applyBuff(bp, 'def', 6, 0.4);
+  T.applyBuff(bp, 'def', 3, 0.5);
+  eq(bp.statuses.def, 6, 'non-cumul bouclier : durée max conservée');
+  eq(bp.bpow.def, 0.4, 'non-cumul bouclier : la meilleure réduction (40% subis) gagne');
+
+  /* Cri de Guerre du tank : ×1,5 / 6t + portée aux AUTRES héros (+0,5/niveau) */
+  T.startGame('tank');
+  T.resetUI();
+  const p = G.player;
+  p.skills = T.SKILLS.tank.map(d => ({ def: d, up: 0, cool: 0 }));
+  const mate = { cls: 'mage', name: 'Mate', emoji: '🧙', hp: 100, statuses: {}, bpow: { rage: 1.3, def: 0.5, rng: 0 } };
+  G.team = [p, mate];
+  G.mana = 100; G.monsters = [];
+  const t7 = p.skills.findIndex(s => s.def.id === 't7');
+  T.castSkill(t7);
+  ok(p.statuses.rage >= 5, 'Cri de Guerre (tank) : rage active ~6t (5 après le tic de fin de tour)');
+  eq(p.bpow.rage, 1.5, 'Cri de Guerre (tank) : dégâts ×1,5');
+  ok(mate.statuses.rng >= 5, 'Cri de Guerre : le coéquipier gagne le buff de portée (~6t)');
+  eq(mate.bpow.rng, 0.5, 'portée du coéquipier : +0,5 au niveau 1 de la compétence');
+  ok(!p.statuses.rng, 'le lanceur ne reçoit pas le buff de portée (réservé aux autres héros)');
+
+  /* niveau de compétence : +0,5 par niveau → up 3 (rang 4) = +2 */
+  p.skills[t7].up = 3;
+  p.skills[t7].cool = 0; G.mana = 100;
+  T.castSkill(t7);
+  eq(mate.bpow.rng, 2, 'portée : +0,5 × 4 niveaux = +2 (meilleure valeur, non cumulée)');
+  /* 1 case réelle tous les 2 niveaux (arrondi bas) */
+  eq(T.baseRange({ cls: 'mage', statuses: { rng: 1 }, bpow: { rng: 2 } }), 7, 'baseRange : mage 5 + 2 cases de buff = 7');
+  eq(T.baseRange({ cls: 'mage', statuses: { rng: 1 }, bpow: { rng: 0.5 } }), 5, 'baseRange : bonus 0,5 → pas de case entière gagnée (arrondi bas)');
+  eq(T.baseRange({ cls: 'mage', statuses: { rng: 0 }, bpow: { rng: 2 } }), 5, 'baseRange sans le buff actif : portée normale');
+
+  /* relancer ne cumule pas : durée et puissance plafonnées */
+  p.skills[t7].cool = 0; G.mana = 100;
+  T.castSkill(t7);
+  ok(mate.statuses.rng <= 6, 'non-cumul portée : la durée reste ≤ 6t');
+  eq(mate.bpow.rng, 2, 'non-cumul portée : la puissance ne s\'additionne pas (reste +2)');
+
+  /* Mur de Pierre du tank : 6t, -60% subis */
+  p.skills = T.SKILLS.tank.map(d => ({ def: d, up: 0, cool: 0 }));
+  const t2 = p.skills.findIndex(s => s.def.id === 't2');
+  p.statuses.rage = 0; G.mana = 100;
+  T.castSkill(t2);
+  ok(p.statuses.def >= 5, 'Mur de Pierre (tank) : bouclier ~6t');
+  eq(p.bpow.def, 0.4, 'Mur de Pierre (tank) : -60% dégâts subis');
+  const hpBefore = p.hp;
+  T.hurtPlayer(100, 'normal', 'Test');
+  eq(hpBefore - p.hp, 40, 'hurtPlayer sous bouclier du tank : 100 dgts → 40 subis (-60%)');
+
+  /* panneau des buffs (haut gauche) : entrées + info-bulle (bonus + durée restante) */
+  p.statuses.rage = 4; p.bpow.rage = 1.5; p.statuses.def = 0;   // seule la Rage reste active
+  T.updateBuffBar();
+  const buffsEl = documentStub.getElementById('buffs');
+  ok(/Rage/.test(buffsEl._html), 'panneau des buffs : la Rage est affichée');
+  ok(/4t/.test(buffsEl._html), 'panneau des buffs : durée visible (4t)');
+  ok(/\+50% dégâts/.test(buffsEl._html) && /4 tour\(s\) restant\(s\)/.test(buffsEl._html),
+    'info-bulle au survol : bonus exact (+50% dégâts) et durée restante');
+  p.statuses.rage = 0;
+  T.updateBuffBar();
+  ok(!/Rage/.test(buffsEl._html) && buffsEl.style.display === 'none', 'panneau des buffs : vide et caché sans buff actif');
+
+  T.resetUI();
+  G.monsters = [];
+}
+
+/* ---------- 4deci. Tests : gardien, caps de cibles, espacement & densité des monstres ---------- */
+function balanceTests() {
+  console.log('\n── Tests : Gardien du Bastion, caps de cibles, espacement/densité, écran de fin ──');
+  const flat = () => Array.from({ length: 50 }, () => Array(50).fill(0));
+  const seen = () => Array.from({ length: 50 }, () => Array(50).fill(true));
+  const mkMon = (x, y, type = 'goblin') => ({ type, def: T.MONSTERS[type], name: T.MONSTERS[type].name,
+    emoji: T.MONSTERS[type].emoji, x, y, hp: 500, maxhp: 500, atk: 1, range: 1, mL: 1,
+    statuses: { burn: 0, slow: 0, root: 0, stun: 0, shield: 0 }, revived: false, cd: 0,
+    summons: 0, active: false, isBoss: false });
+
+  /* ---- 🛡 Gardien du Bastion (t8, tank) : redirige les dégâts 3 tours ---- */
+  T.startGame('tank');
+  T.resetUI();
+  const p = G.player;
+  p.skills = T.SKILLS.tank.map(d => ({ def: d, up: 0, cool: 0 }));
+  const mkMate = (cls, name, emoji, hp) => ({ cls, name, emoji, level: 3, xp: 0, evo: null,
+    hp, maxhp: hp, mp: 20, maxmp: 20, skills: [], weapon: null, artifacts: [],
+    statuses: { burn: 0, curse: 0, def: 0, rage: 0, dodge: 0, poison: 0, stun: 0, slow: 0, anchor: 0, rng: 0 },
+    bpow: { rage: 1.3, def: 0.5, rng: 0 } });
+  const mate = mkMate('mage', 'Mate', '🧙', 100);
+  G.team = [p, mate];
+  G.map = flat(); G.vis = seen(); G.monsters = [];
+  const t8 = p.skills.findIndex(s => s.def.id === 't8');
+  ok(t8 >= 0, 'le tank possède Gardien du Bastion (t8)');
+  G.mana = 100;
+  T.castSkill(t8);
+  ok(G.guardian === p, 'Gardien du Bastion : le tank devient le gardien');
+  eq(G.guardTurns, 3, 'Gardien du Bastion : 3 tours de protection après le sien');
+  /* redirection : c'est le MATE (actif) qui se fait frapper, le tank encaisse */
+  G.player = mate;
+  p.hp = 100; mate.hp = 100;
+  T.hurtPlayer(30, 'normal', 'Test');
+  eq(p.hp, 70, 'gardien : le tank encaisse les dégâts à la place du héros actif');
+  eq(mate.hp, 100, 'gardien : le héros actif ne perd aucun PV');
+  /* le gardien tombe → la protection cesse immédiatement */
+  p.hp = 5;
+  T.hurtPlayer(30, 'normal', 'Test');
+  eq(p.hp, 0, 'gardien KO : il tombe en protégeant');
+  eq(G.guardian, null, 'gardien KO : plus personne ne protège');
+  mate.hp = 100;
+  T.hurtPlayer(30, 'normal', 'Test');
+  eq(mate.hp, 70, 'après la chute du gardien : les dégâts reviennent au héros actif');
+  /* puce dans le panneau des buffs (gardien ≠ héros actif) */
+  G.player = mate; G.guardian = p; G.guardTurns = 2;
+  T.updateBuffBar();
+  ok(/Gardien/.test(documentStub.getElementById('buffs')._html), 'panneau des buffs : la protection du gardien est affichée');
+  G.guardian = null; G.guardTurns = 0;
+
+  /* ---- ⚔ caps de cibles : dégât (non longue portée) = 2, zone = 4 ---- */
+  T.startGame('tank');
+  T.resetUI();
+  const p2 = G.player;
+  p2.skills = T.SKILLS.tank.map(d => ({ def: d, up: 0, cool: 0 }));
+  G.map = flat(); G.vis = seen(); G.monsters = []; G.mana = 100;
+  /* Onde de Choc (t3, aoe, portée 2) face à 5 ennemis à ≤2 cases → 4 touchés maximum */
+  const offs = [[1,0],[2,0],[-1,0],[-2,0],[0,1]];
+  const aoeMons = offs.map(o => mkMon(p2.x + o[0], p2.y + o[1]));
+  G.monsters.push(...aoeMons);
+  const hpB = aoeMons.map(m => m.hp);
+  const t3 = p2.skills.findIndex(s => s.def.id === 't3');
+  T.castSkill(t3);
+  eq(aoeMons.filter((m, i) => m.hp < hpB[i]).length, 4, 'compétence de zone : 4 cibles touchées maximum');
+  /* Colère Tellurique (t5, damage, portée 1 < cap 2 du tank) face à 3 ennemis → 2 touchés */
+  G.monsters = []; G.mana = 100;
+  const dmgMons = [mkMon(p2.x + 1, p2.y), mkMon(p2.x - 1, p2.y), mkMon(p2.x, p2.y + 1)];
+  G.monsters.push(...dmgMons);
+  const hpB2 = dmgMons.map(m => m.hp);
+  p2.skills.forEach(s => s.cool = 0);
+  const t5 = p2.skills.findIndex(s => s.def.id === 't5');
+  T.castSkill(t5);
+  eq(dmgMons.filter((m, i) => m.hp < hpB2[i]).length, 2, 'compétence de dégât (proximité) : 2 cibles touchées maximum');
+
+  /* ---- 📏 espacement & densité proportionnelle ---- */
+  for (const f of [5, 25, 70, 130, 150]) {
+    G.floor = f;
+    T.spawnFloor();
+    ok(G.monsters.length >= 1, `étage ${f} : des monstres spawnent`);
+    for (const m of G.monsters) {
+      const crowd = G.monsters.filter(o => o !== m && T.cheb(o, m) <= 10).length;
+      ok(crowd <= 2, `étage ${f} : au plus 3 monstres par zone de 10 cases (${crowd} voisins)`);
+    }
+  }
+  /* densité proportionnelle : roi démon (lourd) → petite bande malgré l'étage 148 */
+  G.floor = 148;
+  T.spawnFloor();
+  ok(G.monsters.filter(m => m.type === 'roidemon').length <= 3,
+    `étage 148 (rois démons ×3,5) : bande principale réduite (${G.monsters.filter(m => m.type === 'roidemon').length} rois)`);
+  ok(G.monsters.some(m => m.type === 'goblin' || m.type === 'orc'),
+    'étage 148 : la 2e bande de petits ennemis (goblin/orc) est présente');
+
+  /* ---- 💀 non-régression : UN héros mort ≠ écran de fin ---- */
+  T.startGame('mage');
+  T.resetUI();
+  const p3 = G.player;
+  const mate3 = mkMate('tank', 'Mate3', '🛡️', 200);
+  G.team = [p3, mate3];
+  G.monsters = [];
+  T.hurtPlayer(99999, 'normal', 'Repro');
+  eq(G.state, 'play', 'un seul héros mort : PAS d\'écran de fin (le coéquipier prend la tête)');
+  eq(G.player, mate3, 'un seul héros mort : le coéquipier devient le héros actif');
+  T.resetUI();
+  T.hurtPlayer(99999, 'normal', 'Repro');
+  ok(G.state === 'modal' || G.state === 'dead', 'toute l\'équipe morte : l\'écran de fin s\'affiche');
+
+  T.resetUI();
+  G.monsters = [];
+}
+
+/* ---------- 4undeci. Tests : avance différée, quota de potions, drain 25%, spawn ≥15 cases ---------- */
+function turnTests() {
+  console.log('\n── Tests : avance différée (Shift+direction), quota 3 potions/étage, drain, spawn ≥15 ──');
+  const flat = () => Array.from({ length: 50 }, () => Array(50).fill(0));
+  const seen = () => Array.from({ length: 50 }, () => Array(50).fill(true));
+  const mkMon = (x, y, type = 'goblin') => ({ type, def: T.MONSTERS[type], name: T.MONSTERS[type].name,
+    emoji: T.MONSTERS[type].emoji, x, y, hp: 500, maxhp: 500, atk: 1, range: 1, mL: 1,
+    statuses: { burn: 0, slow: 0, root: 0, stun: 0, shield: 0 }, revived: false, cd: 0,
+    summons: 0, active: false, isBoss: false });
+
+  /* ---- ⏩ avance différée : Shift+direction, exécutée après l'action ---- */
+  T.startGame('mage');
+  T.resetUI();
+  const p = G.player;
+  G.map = flat(); G.vis = seen(); G.monsters = [];
+  G.exit = { x: 1, y: 1 }; G.exitLocked = false;
+  const sx = p.x, sy = p.y;
+  T.queueMove(1, 0);
+  ok(G.pendingMove && G.pendingMove[0] === 1 && G.pendingMove[1] === 0, 'avance différée : direction mise en file');
+  const badge = documentStub.getElementById('pmBadge');
+  ok(/→/.test(badge._html) && badge.style.display === 'block', 'badge haut au milieu : flèche de l\'avance affichée');
+  T.queueMove(1, 0);                                   // Shift+même direction → annulation
+  ok(!G.pendingMove && badge.style.display === 'none', 'Shift+même direction : avance annulée, badge caché');
+  /* attaque PUIS avance : le déplacement s'exécute à la fin du tour */
+  T.queueMove(1, 0);
+  const foe = mkMon(sx - 1, sy); foe.statuses.stun = 2;   // passif pendant le test
+  G.monsters.push(foe);
+  const foeHp = foe.hp;
+  T.playerMelee(foe);
+  ok(foe.hp < foeHp, 'le héros attaque bien (dégâts infligés)');
+  T.endTurn();
+  eq(p.x, sx + 1, 'avance différée : le déplacement s\'exécute après l\'attaque, dans le MÊME tour');
+  ok(p.y === sy && !G.pendingMove, 'avance différée : file vidée après exécution');
+  ok(badge.style.display === 'none', 'badge effacé après exécution');
+  /* bloquée par un mur : pas de déplacement, message, tour consommé normalement */
+  G.monsters = [];
+  G.map[sy + 1][sx + 2] = 1;                            // mur sur la case visée par l'avance (après le pas vers le bas)
+  T.queueMove(1, 0);
+  T.tryMove(0, 1);                                      // déplacement normal (bas) → fin de tour
+  ok(p.x === sx + 1 && p.y === sy + 1, 'avance bloquée par un mur : le héros ne traverse pas');
+  /* avance qui mène au portail : la descente prend le relais */
+  G.map = flat();
+  p.x = sx; p.y = sy;
+  G.exit = { x: sx + 1, y: sy + 1 }; G.exitLocked = false;
+  T.queueMove(1, 0);
+  T.tryMove(0, 1);                                      // (bas) puis avance différée (droite) → portail
+  ok(G.state === 'modal', 'avance différée sur le portail ouvert : la descente se déclenche');
+  T.resetUI();
+
+  /* ---- 🧪 quota : 3 potions max par étage (hors Résurrection) ---- */
+  T.startGame('mage');
+  T.resetUI();
+  const p2 = G.player;
+  G.potions = { soin: 5 }; G.potUsed = 0;
+  p2.hp = 10;
+  T.usePotion('soin'); T.usePotion('soin'); T.usePotion('soin');
+  eq(G.potUsed, 3, 'quota potions : 3 utilisations comptées');
+  eq(G.potions.soin, 2, '3 potions consommées du sac');
+  T.usePotion('soin');
+  ok(G.potUsed === 3 && G.potions.soin === 2, '4e potion bloquée : quota de 3 par étage atteint');
+  G.floor = 5;
+  T.spawnFloor();
+  eq(G.potUsed, 0, 'quota remis à zéro au nouvel étage');
+  T.usePotion('soin');
+  ok(G.potUsed === 1 && G.potions.soin === 1, 'potion à nouveau buvable à l\'étage suivant');
+  /* la 🕯️ Résurrection est hors quota */
+  G.potions.revive = 1; G.reviveReady = 0; G.potUsed = 3;
+  T.usePotion('revive');                                // aucun KO → refusée, sans toucher au quota
+  ok(G.potUsed === 3 && G.potions.revive === 1, 'Résurrection : hors quota (non consommée sans KO)');
+
+  /* ---- 🩸 Souffle de l'Aïeul : vole 25% des dégâts (et non 50%) ---- */
+  T.startGame('epeiste');
+  T.resetUI();
+  const p3 = G.player;
+  const evoEs = T.EVOLUTIONS.epeiste.find(e => e.skills.some(s => s.id === 'es3'));
+  ok(!!evoEs, 'l\'évolution épeiste possède le Souffle de l\'Aïeul (es3)');
+  const es3 = evoEs.skills.find(s => s.id === 'es3');
+  p3.skills = [{ def: es3, up: 0, cool: 0 }];
+  G.map = flat(); G.vis = seen(); G.mana = 100; G.monsters = [];
+  const tgt = mkMon(p3.x + 1, p3.y); tgt.hp = 1000; tgt.maxhp = 1000; tgt.statuses.stun = 2;
+  G.monsters.push(tgt);
+  p3.hp = 1;
+  T.castSkill(0);
+  const dealt = 1000 - tgt.hp;
+  ok(dealt > 0, 'le Souffle de l\'Aïeul inflige des dégâts');
+  eq(p3.hp - 1, Math.round(dealt * 0.25), 'Souffle de l\'Aïeul : vole exactement 25% des dégâts (pas 50%)');
+
+  /* ---- 📏 spawn : tous les monstres de bande à ≥ 15 cases (BFS) du joueur ---- */
+  const bfs = (map, from) => {
+    const dist = Array.from({ length: 50 }, () => Array(50).fill(-1));
+    dist[from.y][from.x] = 0;
+    const q = [from];
+    while (q.length) {
+      const c = q.shift();
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx = c.x + dx, ny = c.y + dy;
+        if (nx >= 0 && ny >= 0 && nx < 50 && ny < 50 && map[ny][nx] === 0 && dist[ny][nx] < 0) {
+          dist[ny][nx] = dist[c.y][c.x] + 1; q.push({ x: nx, y: ny });
+        }
+      }
+    }
+    return dist;
+  };
+  for (const f of [5, 25, 70, 130, 148]) {
+    G.floor = f;
+    T.spawnFloor();
+    const dist = bfs(G.map, { x: G.player.x, y: G.player.y });
+    const tooClose = G.monsters.filter(m => !m.isBoss && dist[m.y][m.x] >= 0 && dist[m.y][m.x] < 15);
+    eq(tooClose.length, 0, `étage ${f} : aucun monstre de bande à moins de 15 cases du joueur`);
+  }
+
+  T.resetUI();
+  G.monsters = [];
+}
+
+/* ---------- 4septimo. Tests : sprites (héros, monstres, Dieu du Chaos) ---------- */function spriteTests() {
+  console.log('\n── Tests : sprites (images, tailles, teintes élémentaires, Dieu du Chaos) ──');
+  const fs = require('fs');
+
+  /* tous les fichiers référencés existent dans images/ */
+  for (const [cls, file] of Object.entries(T.HERO_SPRITES))
+    ok(fs.existsSync('images/' + file), `sprite héros ${cls} : le fichier existe (${file})`);
+  for (const [evo, file] of Object.entries(T.EVO_SPRITES))
+    ok(fs.existsSync('images/' + file), `sprite évolution ${evo} : le fichier existe (${file})`);
+  for (const [mt, file] of Object.entries(T.MONSTER_SPRITES))
+    ok(fs.existsSync('images/' + file), `sprite monstre ${mt} : le fichier existe (${file})`);
+
+  /* chaque évolution a un sprite dédié OU une teinte élémentaire (jamais rien) */
+  let orphans = [];
+  for (const cls in T.EVOLUTIONS) for (const evo of T.EVOLUTIONS[cls])
+    if (!T.EVO_SPRITES[evo.id] && !T.EVO_ELEMENT[evo.id]) orphans.push(evo.id);
+  eq(orphans.length, 0, `couverture des évolutions : dédiée ou teintée (orphelins : ${orphans.join(', ') || 'aucun'})`);
+
+  /* chaque monstre a une taille (en tuiles), y compris le Dieu du Chaos */
+  let missing = Object.keys(T.MONSTERS).filter(mt => !T.MONSTER_SCALE[mt]);
+  eq(missing.length, 0, `taille définie pour chaque monstre (manquants : ${missing.join(', ') || 'aucun'})`);
+  ok(T.MONSTER_SCALE.chaosgod >= 3, 'Dieu du Chaos : sprite sur-dimensionné (≥ 3 tuiles)');
+
+  /* la teinte élémentaire d'une évolution correspond à une couleur d'élément connue */
+  for (const [evo, elem] of Object.entries(T.EVO_ELEMENT))
+    ok(!!T.TYPE_INFO[elem], `évolution ${evo} : élément « ${elem} » valide pour la teinte`);
+
+  /* le sprite procédural du Dieu du Chaos est créé au chargement (aucun fichier requis) */
+  ok(!!T.SPRITES['mon:chaosgod'], 'Dieu du Chaos : sprite procédural généré (makeChaosGodSprite)');
+
+  /* repli headless : pas d\'Image → le loader ne remplit pas les clés fichier (emoji en jeu réel tant que non chargé) */
+  ok(T.heroSprite({ cls: 'mage', evo: null }) === T.SPRITES['hero:mage'], 'heroSprite : clé classe de base');
+  ok(T.heroSprite({ cls: 'tank', evo: 'tfeu' }) === T.SPRITES['hero:tfeu'], 'heroSprite : clé évolution (teinte feu sur le tank)');
+
+  /* nom affiché au-dessus de chaque monstre : défini, copié dans l'instance, numéroté pour les Fragments */
+  for (const [mt, def] of Object.entries(T.MONSTERS))
+    ok(typeof def.name === 'string' && def.name.length > 0, `nom du monstre ${mt} défini (${def.name})`);
+  let mon = T.makeMonster('goblin', 5, 5, 1);
+  ok(mon.name === 'Goblin', 'makeMonster : le nom est copié dans l\'instance (Goblin)');
+  mon = T.makeMonster('fragment', 5, 5, 3, true, 7);
+  ok(/^Fragment du Dieu du Chaos n°7$/.test(mon.name), 'Fragment boss : nom numéroté (n°7)');
+  ok(mon.name.length <= 34, 'Fragment boss : nom raisonnable pour le label abrégé « Fragment n°X »');
+
+  /* images EMBARQUÉES en data URI : chaque sprite référencé est dans SPRITE_DATA
+     (le jeu marche en double-clic file://, canvas non « tainted ») */
+  const refd = { ...T.HERO_SPRITES, ...T.EVO_SPRITES, ...T.MONSTER_SPRITES, wall: T.WALL_SPRITE };
+  let notEmbedded = Object.entries(refd).filter(([, f]) => !T.SPRITE_DATA[f]);
+  eq(notEmbedded.length, 0, `tous les sprites référencés sont embarqués en data URI (manquants : ${notEmbedded.map(([, f]) => f).join(', ') || 'aucun'})`);
+  for (const f of Object.values(refd))
+    ok(/^data:image\/(png|jpeg|webp|avif|gif);base64,/.test(T.SPRITE_DATA[f] || ''), `data URI valide pour « ${f} »`);
+}
+
+/* ---------- 5. Bot de simulation ---------- */
+/* ferme automatiquement les modales en cliquant le bouton le plus utile */
+function autoModals() {
+  let guard = 0;
+  while ((G.state === 'modal' || sandbox.__modalWaiting) && guard++ < 50) {
+    const modal = documentStub.getElementById('modal');
+    const btns = modal._children.filter(c => typeof c.onclick === 'function');
+    if (!btns.length) { if (G.state === 'modal') G.state = 'play'; break; }
+    const norm = b => String(b.innerHTML || '').toLowerCase();
+    const bad = b => /renvoyer|ranger|✖/.test(norm(b));
+    const prefs = [
+      /réanimer/, /recruter/, /équiper/, /activer/, /entraînement/, /⬆/, /✨/,
+    ];
+    let btn = null;
+    for (const re of prefs) { btn = btns.find(b => re.test(norm(b)) && !bad(b)); if (btn) break; }
+    if (!btn) btn = btns.reverse().find(b => !bad(b)) || btns[0];
+    try { btn.onclick(); } catch (e) { /* les cb de modales ne doivent jamais casser le bot */ }
+  }
+}
+
+const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/* pathfinding BFS sur la grille du jeu : renvoie le premier pas (dx,dy)
+   du plus court chemin de (sx,sy) vers (tx,ty), ou null si injoignable */
+function bfsStep(sx, sy, tx, ty) {
+  const S = G.map.length;
+  if (sx === tx && sy === ty) return null;
+  const start = sy * S + sx, target = ty * S + tx;
+  if (G.map[ty][tx] === 1) return null;
+  const prev = new Int32Array(S * S).fill(-1);
+  const q = [start]; prev[start] = start;
+  let head = 0;
+  while (head < q.length) {
+    const cur = q[head++];
+    if (cur === target) break;
+    const cx = cur % S, cy = (cur / S) | 0;
+    for (const [dx, dy] of DIRS4) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+      if (G.map[ny][nx] === 1) continue;
+      const ni = ny * S + nx;
+      if (prev[ni] !== -1) continue;
+      prev[ni] = cur; q.push(ni);
+    }
+  }
+  if (prev[target] === -1) return null;
+  let cur = target;
+  while (prev[cur] !== start) cur = prev[cur];
+  return [cur % S - sx, ((cur / S) | 0) - sy];
+}
+
+function playBot(clsId, maxFloor = 150, turnCap = 3000) {
+  T.startGame(clsId);
+  autoModals();
+  let floorStartTurn = 0, lastFloor = 0, stuck = 0;
+  const p0 = G.player;
+  while (true) {
+    if (G.state === 'win') return { result: 'win', floor: G.floor, level: G.player.level, hp: Math.round(100 * G.player.hp / G.player.maxhp), team: G.team.length };
+    if (G.state === 'dead') return { result: 'dead', floor: G.floor, level: G.player.level, hp: 0, team: G.team.length };
+    if (G.state === 'modal') { autoModals(); continue; }
+    if (G.state !== 'play') return { result: 'state:' + G.state, floor: G.floor, level: G.player.level, hp: 0, team: G.team.length };
+
+    if (G.floor !== lastFloor) {
+      if (DEBUG && G.floor > 0) {
+        const comp = {};
+        G.monsters.forEach(m => { comp[m.type] = (comp[m.type] || 0) + 1; });
+        console.log(`    [dbg] ══ ÉTAGE ${G.floor} ══ monstres=${G.monsters.length} (${Object.entries(comp).map(([k, v]) => k + '×' + v).join(', ')}) équipe=${G.team.length} héros actif niv ${G.player.level} PV ${Math.round(G.player.hp)}/${G.player.maxhp}`);
+      }
+      lastFloor = G.floor; floorStartTurn = G.turn; stuck = 0;
+    }
+    if (G.turn - floorStartTurn > turnCap) return { result: 'stuck', floor: G.floor, level: G.player.level, hp: Math.round(100 * G.player.hp / G.player.maxhp), team: G.team.length };
+    if (DEBUG && G.turn % 500 === 0 && G.turn > 0) {
+      const pdbg = G.player;
+      console.log(`    [dbg] étage ${G.floor} tour ${G.turn} pos=${pdbg.x},${pdbg.y} sortie=${G.exit ? G.exit.x + ',' + G.exit.y : '-'} dSortie=${G.exit ? T.cheb(G.exit, pdbg) : '-'} monstres=${G.monsters.length} PV=${Math.round(pdbg.hp)}/${pdbg.maxhp} mana=${G.mana} état=${G.state}`);
+    }
+
+    let p = G.player;
+    if (p.hp <= 0) return { result: 'dead', floor: G.floor, level: p.level, hp: 0, team: G.team.length };
+
+    /* 0a) rotation d'équipe : un héros blessé cède la tête à un coéquipier frais */
+    if (G.team.length > 1 && p.hp < p.maxhp * 0.35) {
+      const fresh = G.team.map((m, i) => ({ m, i }))
+        .filter(x => x.m !== p && x.m.hp > x.m.maxhp * 0.6)
+        .sort((a, b) => (b.m.hp / b.m.maxhp) - (a.m.hp / a.m.maxhp))[0];
+      if (fresh) { T.setActive(fresh.i); p = G.player; }
+    }
+
+    const turnBefore = G.turn;
+
+    /* 0) potions : soin d'urgence (fabriquée si les ingrédients sont là) */
+    if (p.hp < p.maxhp * 0.45) {
+      if ((G.potions.soin || 0) <= 0 && (G.bag.ing.herbe || 0) >= 2) T.craftPotion('soin');
+      if ((G.potions.soin || 0) > 0) T.usePotion('soin');
+    }
+    if (G.mana < 12 && G.monsters.some(m => m.hp > 0)) {
+      if ((G.potions.mana || 0) <= 0 && (G.bag.ing.larmeG || 0) >= 2) T.craftPotion('mana');
+      if ((G.potions.mana || 0) > 0) T.usePotion('mana');
+    }
+
+    /* 1) soin si gravement blessé (compétence heal) */
+    const lowHp = p.hp < p.maxhp * 0.35;
+    if (lowHp) {
+      for (let i = 0; i < p.skills.length; i++) {
+        const sk = p.skills[i];
+        if (sk && sk.def.effect === 'heal' && sk.cool <= 0 && G.mana >= T.manaCost(p, sk.def)) {
+          T.castSkill(i);
+          if (G.turn !== turnBefore) break;
+        }
+      }
+    }
+
+    /* 2) attaque : la compétence la plus chère jouable (proxy de la plus forte) */
+    if (G.turn === turnBefore) {
+      const order = p.skills.map((sk, i) => ({ sk, i })).filter(x => x.sk)
+        .filter(x => !['heal', 'shield', 'cleanse', 'rage', 'mana', 'raise'].includes(x.sk.def.effect))
+        .sort((a, b) => T.manaCost(p, b.sk.def) - T.manaCost(p, a.sk.def));
+      for (const { sk, i } of order) {
+        if (sk.cool > 0) continue;
+        if (G.mana < T.manaCost(p, sk.def)) continue;
+        T.castSkill(i);
+        if (G.turn !== turnBefore) break;   // lancée (sinon : pas de cible à portée)
+      }
+    }
+
+    /* 3) attaque de base (0 mana) : monstre visible à portée + ligne de vue */
+    if (G.turn === turnBefore) {
+      const range = T.baseRange(p);
+      const attackable = G.monsters.filter(m => m.hp > 0
+        && T.cheb(m, p) <= range && G.vis[m.y] && G.vis[m.y][m.x] && T.los(p.x, p.y, m.x, m.y));
+      if (attackable.length) {
+        attackable.sort((a, b) => T.cheb(a, p) - T.cheb(b, p));
+        T.playerMelee(attackable[0]);
+        T.endTurn();
+      }
+    }
+
+    /* 4) déplacement : pathfinding BFS vers la cible (monstre hors de portée,
+       ou portail quand l'étage est nettoyé) — repli si toute l'équipe est blessée */
+    if (G.turn === turnBefore) {
+      const range = T.baseRange(p);
+      const alive = G.monsters.filter(m => m.hp > 0);
+      const teamWounded = G.team.every(m => m.hp <= m.maxhp * 0.3);
+      if (teamWounded && alive.length) {
+        /* repli : s'éloigner du monstre le plus proche */
+        const near = alive.slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p))[0];
+        const S = G.map.length;
+        const steps = DIRS4
+          .map(d => ({ d, nx: p.x + d[0], ny: p.y + d[1] }))
+          .filter(s => s.nx >= 0 && s.ny >= 0 && s.nx < S && s.ny < S
+            && G.map[s.ny][s.nx] === 0 && !T.monsterAt(s.nx, s.ny))
+          .sort((a, b) => T.cheb({ x: b.nx, y: b.ny }, near) - T.cheb({ x: a.nx, y: a.ny }, near));
+        if (steps.length) T.tryMove(steps[0].d[0], steps[0].d[1]);
+      } else {
+        let target = null;
+        if (alive.length) {
+          target = alive.slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p))[0];
+          if (T.cheb(target, p) <= range) target = null;   // déjà à portée : on attaque au prochain tour
+        } else if (!G.exitLocked) target = G.exit;
+        if (target) {
+          const step = bfsStep(p.x, p.y, target.x, target.y);
+          if (step) T.tryMove(step[0], step[1]);
+        }
+      }
+      /* anti-blocage résiduel : errance aléatoire */
+      if (G.turn === turnBefore) {
+        const [rx, ry] = DIRS4[Math.floor(Math.random() * 4)];
+        T.tryMove(rx, ry);
+        if (++stuck > 400) T.endTurn();  // laisse passer le tour plutôt que de geler
+      } else stuck = 0;
+    }
+
+    /* garde-fou : aucun tour consommé → on force la fin du tour */
+    if (G.turn === turnBefore && G.state === 'play') T.endTurn();
+  }
+}
+
+function simTests(runs) {
+  console.log(`\n── Simulation : ${runs} partie(s) par classe, bot automatique (150 étages max) ──`);
+  const classes = ['mage', 'tank', 'epeiste', 'archer'];
+  const summary = {};
+  for (const cls of classes) {
+    const results = [];
+    for (let r = 0; r < runs; r++) {
+      const t0 = Date.now();
+      const res = playBot(cls);
+      res.ms = Date.now() - t0;
+      res.turns = G.turn;
+      results.push(res);
+      const tag = res.result === 'win' ? '🏆 VICTOIRE' : res.result === 'dead' ? '☠ mort' : '⚠ ' + res.result;
+      console.log(`  ${T.CLASSES[cls].emoji} ${T.CLASSES[cls].name.padEnd(7)} run ${r + 1} : ${tag} à l'étage ${res.floor}, niveau ${res.level}, équipe ${res.team}, ${res.hp} % PV — ${res.turns} tours, ${res.ms} ms`);
+    }
+    summary[cls] = results;
+  }
+  console.log("\n── Résumé d'équilibrage ──");
+  for (const cls of classes) {
+    const rs = summary[cls];
+    const wins = rs.filter(r => r.result === 'win').length;
+    const floors = rs.map(r => r.floor);
+    const avg = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+    console.log(`  ${T.CLASSES[cls].emoji} ${T.CLASSES[cls].name.padEnd(7)} : ${wins}/${rs.length} victoires — étage moyen atteint ${avg(floors)} (min ${Math.min(...floors)}, max ${Math.max(...floors)})`);
+  }
+}
+
+/* ---------- 6. Lancement ---------- */
+const args = process.argv.slice(2);
+const unitOnly = args.includes('--unit');
+const DEBUG = args.includes('--debug');
+const runs = (() => { const i = args.indexOf('--sim'); return i >= 0 ? Math.max(1, parseInt(args[i + 1], 10) || 1) : 1; })();
+
+console.log('⚔ ROYAUMES DU CHAOS — tests headless (moteur chargé depuis index.html)');
+unitTests();
+genTests();
+buffTests();
+balanceTests();
+turnTests();
+laboTests();
+vignetteTests();
+animTests();
+tutoTests();
+spriteTests();
+if (!unitOnly) simTests(runs);
+
+console.log(`\n════════════════════════════════════════
+  ${passed} test(s) unitaire(s) réussi(s), ${failed} en échec
+════════════════════════════════════════`);
+process.exit(failed ? 1 : 0);
