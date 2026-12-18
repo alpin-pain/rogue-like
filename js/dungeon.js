@@ -59,38 +59,50 @@ function genFloor(){
       grid[by][bx]=0; grid[by][bx+1]=0; grid[by+1][bx]=0; grid[by+1][bx+1]=0;
     }
   }
-  /* 🌊 LACS (Lot 27) : 2 à 4 étendues d'eau (tuiles = 2) POSÉES sur du sol
-     déjà creusé — elles ne font que recouvrir, la connexité du réseau de
-     couloirs est préservée. Elles sont placées AVANT le calcul des distances :
-     le portail et les monstres sont donc forcément sur la terre ferme, du
-     même côté que le départ. Héros, sbires et monstres terrestres ne peuvent
-     pas nager — seuls l'HYDRE, la SIRÈNE DES ABYSSES et le DRAGON traversent
-     l'eau (voir monCanEnter). La ligne de vue traverse l'eau (los ne bloque
-     que les murs) : on peut tirer par-dessus. */
+  /* 🌊 LACS (Lot 27/30) : 2 à 4 étangs d'eau COMPACTS (tuiles = 2) POSÉS sur
+     du sol déjà creusé — disques à cœur plein et berge arrondie, centrés sur
+     une poche bien ouverte (3×3 de sol), jamais éparpillés en flaques. Ils ne
+     font que recouvrir, la connexité du réseau de couloirs est préservée.
+     Ils sont placés AVANT le calcul des distances : le portail et les monstres
+     sont donc forcément sur la terre ferme, du même côté que le départ.
+     Héros, sbires et monstres terrestres ne peuvent pas nager — seuls l'HYDRE,
+     la SIRÈNE DES ABYSSES et le DRAGON traversent l'eau (voir monCanEnter).
+     La ligne de vue traverse l'eau (los ne bloque que les murs) : on peut
+     tirer par-dessus. */
   const openTiles=[];
   for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++) if(grid[yy][xx]===0) openTiles.push({x:xx,y:yy});
-  const farSeeds=openTiles.filter(c=>Math.max(Math.abs(c.x-25),Math.abs(c.y-25))>=8); // jamais sur le départ
-  const lakeCount=2+ri(0,2);
-  for(let k=0;k<lakeCount && farSeeds.length;k++){
+  const farFromStart=c=>Math.max(Math.abs(c.x-25),Math.abs(c.y-25))>=8;   // jamais sur le départ
+  const floor9=c=>{   // poche bien ouverte : le 3×3 autour de la graine est (presque) tout sol
+    let n=0;
+    for(let yy=c.y-1;yy<=c.y+1;yy++)for(let xx=c.x-1;xx<=c.x+1;xx++) if(grid[yy][xx]===0) n++;
+    return n;
+  };
+  let farSeeds=openTiles.filter(c=>farFromStart(c)&&floor9(c)===9);
+  if(!farSeeds.length) farSeeds=openTiles.filter(c=>farFromStart(c)&&floor9(c)>=7);   // repli rare
+  const lakeCount=Math.min(2+ri(0,2), farSeeds.length);
+  for(let k=0;k<lakeCount;k++){
     const seed=farSeeds[rnd(farSeeds.length)];
-    const target=6+ri(0,10);              // 6 à 16 tuiles par lac
-    const blob=[seed], frontier=[seed];
-    while(blob.length<target && frontier.length){
-      const c=frontier.splice(rnd(frontier.length),1)[0];
-      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
-        const nx=c.x+dx, ny=c.y+dy;
-        if(nx<1||ny<1||nx>SIZE-2||ny>SIZE-2) continue;
-        if(grid[ny][nx]!==0) continue;
-        if(blob.some(b=>b.x===nx&&b.y===ny)) continue;
-        if(Math.random()<0.72){ const t={x:nx,y:ny}; blob.push(t); frontier.push(t); }   // berges irrégulières
+    /* 🌊 étang COMPACT (Lot 30) : disque à cœur plein (rayon R−0,5), puis
+       berge arrondie qui ne pousse qu'ADJACENTE à l'eau déjà posée — chaque
+       lac est donc d'un seul tenant par construction, et fini la croissance
+       par frontière aléatoire qui éparpillait des flaques partout */
+    const R=2+ri(0,1);              // rayon 2-3 : ~10-30 tuiles d'un seul tenant
+    const inDisc=(xx,yy)=>{ const dd=Math.hypot(xx-seed.x,yy-seed.y); return dd<=R+0.25; };
+    for(let yy=Math.max(1,seed.y-R);yy<=Math.min(SIZE-2,seed.y+R);yy++)   // 1) cœur plein
+      for(let xx=Math.max(1,seed.x-R);xx<=Math.min(SIZE-2,seed.x+R);xx++)
+        if(grid[yy][xx]===0 && Math.hypot(xx-seed.x,yy-seed.y)<=R-0.5) grid[yy][xx]=2;
+    for(let yy=Math.max(1,seed.y-R);yy<=Math.min(SIZE-2,seed.y+R);yy++)   // 2) berge : que contre l'eau
+      for(let xx=Math.max(1,seed.x-R);xx<=Math.min(SIZE-2,seed.x+R);xx++){
+        if(grid[yy][xx]!==0 || !inDisc(xx,yy)) continue;
+        const nearWater=[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>grid[yy+dy][xx+dx]===2);
+        if(nearWater && Math.random()<0.6) grid[yy][xx]=2;
       }
-    }
-    blob.forEach(c=>grid[c.y][c.x]=2);
   }
   /* CONNEXITÉ : un lac peut sceller une poche de couloirs. BFS depuis le
-     départ : toute case de sol devenue INATTEIGNABLE est absorbée par l'eau
-     (elle rejoint visuellement le lac qui l'a enfermée) — au final, 100 %
-     du sol est connexe au départ. */
+     départ : toute case de sol devenue INATTEIGNABLE est REBOUCHÉE en mur
+     (Lot 30 : en mur, pas en eau — l'eau reste exactement les étangs
+     compacts ci-dessus, sans flaques parasites) — au final, 100 % du sol
+     est connexe au départ. */
   {
     const dk=Array.from({length:SIZE},()=>Array(SIZE).fill(-1));
     dk[25][25]=0; const qq=[{x:25,y:25}];
@@ -104,22 +116,28 @@ function genFloor(){
       }
     }
     for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
-      if(grid[yy][xx]===0 && dk[yy][xx]<0) grid[yy][xx]=2;
+      if(grid[yy][xx]===0 && dk[yy][xx]<0) grid[yy][xx]=1;
     }
   }
   /* GARANTIE 2×2 (2e passe) : un lac peut laisser une lamelle de sol d'1 tuile
-     entre deux berges — on rouvre les murs voisins pour que chaque case
-     praticable (bords compris) reste dans un carré 2×2 ouvert (sprites héros
-     1×2). L'eau n'est jamais touchée. */
+     entre deux berges — on rouvre les MURS voisins pour que chaque case
+     praticable (bords compris) reste dans un carré 2×2 sans mur (sprites héros
+     1×2 : déborder sur l'eau rend bien, déborder dans un mur non — Lot 30 :
+     l'eau compte comme ouverte). L'eau n'est JAMAIS recouverte (l'ancienne
+     version écrasait des tuiles de lac en sol et fendait les étangs). */
+  const open2=v=>v===0||v===2;   // sol ou eau = ouvert pour un sprite
   for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
     if(grid[yy][xx]!==0) continue;
-    const ok2=(grid[yy][xx+1]===0&&grid[yy+1][xx]===0&&grid[yy+1][xx+1]===0)
-            ||(grid[yy][xx-1]===0&&grid[yy+1][xx]===0&&grid[yy+1][xx-1]===0)
-            ||(grid[yy-1][xx]===0&&grid[yy][xx+1]===0&&grid[yy-1][xx+1]===0)
-            ||(grid[yy-1][xx]===0&&grid[yy][xx-1]===0&&grid[yy-1][xx-1]===0);
+    const ok2=(open2(grid[yy][xx+1])&&open2(grid[yy+1][xx])&&open2(grid[yy+1][xx+1]))
+            ||(open2(grid[yy][xx-1])&&open2(grid[yy+1][xx])&&open2(grid[yy+1][xx-1]))
+            ||(open2(grid[yy-1][xx])&&open2(grid[yy][xx+1])&&open2(grid[yy-1][xx+1]))
+            ||(open2(grid[yy-1][xx])&&open2(grid[yy][xx-1])&&open2(grid[yy-1][xx-1]));
     if(!ok2){
       const bx=Math.min(xx,SIZE-3), by=Math.min(yy,SIZE-3);
-      grid[by][bx]=0; grid[by][bx+1]=0; grid[by+1][bx]=0; grid[by+1][bx+1]=0;
+      if(grid[by][bx]===1)     grid[by][bx]=0;
+      if(grid[by][bx+1]===1)   grid[by][bx+1]=0;
+      if(grid[by+1][bx]===1)   grid[by+1][bx]=0;
+      if(grid[by+1][bx+1]===1) grid[by+1][bx+1]=0;
     }
   }
   const start={x:25,y:25};

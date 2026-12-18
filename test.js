@@ -239,14 +239,17 @@ function genTests() {
   for (let run = 0; run < 5; run++) {
     T.startGame('mage');
     T.resetUI();
-    /* 1. toute case praticable fait partie d'un carré 2×2 ouvert */
+    /* 1. toute case praticable fait partie d'un carré 2×2 ouvert (sans mur —
+       l'eau compte comme ouverte : un sprite qui déborde sur un lac rend bien,
+       Lot 30) */
+    const open2 = v => v === 0 || v === 2;
     let narrow = [];
     for (let y = 1; y < 49; y++) for (let x = 1; x < 49; x++) {
       if (G.map[y][x] !== 0) continue;
-      const ok2 = (G.map[y][x+1]===0&&G.map[y+1][x]===0&&G.map[y+1][x+1]===0)
-                || (G.map[y][x-1]===0&&G.map[y+1][x]===0&&G.map[y+1][x-1]===0)
-                || (G.map[y-1][x]===0&&G.map[y][x+1]===0&&G.map[y-1][x+1]===0)
-                || (G.map[y-1][x]===0&&G.map[y][x-1]===0&&G.map[y-1][x-1]===0);
+      const ok2 = (open2(G.map[y][x+1])&&open2(G.map[y+1][x])&&open2(G.map[y+1][x+1]))
+                || (open2(G.map[y][x-1])&&open2(G.map[y+1][x])&&open2(G.map[y+1][x-1]))
+                || (open2(G.map[y-1][x])&&open2(G.map[y][x+1])&&open2(G.map[y-1][x+1]))
+                || (open2(G.map[y-1][x])&&open2(G.map[y][x-1])&&open2(G.map[y-1][x-1]));
       if (!ok2) narrow.push(x + ',' + y);
     }
     eq(narrow.length, 0, `run ${run + 1} : aucune case hors d'un carré 2×2 (étroites : ${narrow.slice(0, 4).join(' ') || 'aucune'})`);
@@ -1690,11 +1693,37 @@ function monsterTests() {
   T.monsterAct(sir3);
   ok(p.x === 25 && G.map[p.y][p.x] !== 2, 'sirène : le chant ne tire jamais le héros dans l\'eau');
 
-  /* génération : chaque étage a ses lacs, portail et départ sur la terre ferme */
+  /* génération : chaque étage a ses lacs, portail et départ sur la terre ferme.
+     Lot 30 : l'eau est COMPACTE — le plus grand étang fait au moins 6 tuiles
+     d'un seul tenant et concentre l'essentiel de l'eau (plus de flaques
+     éparpillées par la croissance aléatoire d'avant) */
+  const waterComponents = () => {
+    const seenL = Array.from({ length: 50 }, () => Array(50).fill(false));
+    const sizes = [];
+    for (let yy = 0; yy < 50; yy++) for (let xx = 0; xx < 50; xx++) {
+      if (G.map[yy][xx] !== 2 || seenL[yy][xx]) continue;
+      let n = 0; const q = [[xx, yy]]; seenL[yy][xx] = true;
+      while (q.length) {
+        const [cx, cy] = q.pop(); n++;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx, ny = cy + dy;
+          if (nx >= 0 && ny >= 0 && nx < 50 && ny < 50 && G.map[ny][nx] === 2 && !seenL[ny][nx]) {
+            seenL[ny][nx] = true; q.push([nx, ny]);
+          }
+        }
+      }
+      sizes.push(n);
+    }
+    return sizes;
+  };
   for (let f = 1; f <= 4; f++) {
     T.spawnFloor(f);
     let n = 0; G.map.forEach(row => row.forEach(v => { if (v === 2) n++; }));
     ok(n >= 2, `étage ${f} : au moins 2 tuiles de lac générées (${n} trouvées)`);
+    const sizes = waterComponents();
+    const smallest = Math.min(...sizes);
+    ok(smallest >= 7, `étage ${f} : aucun étang éparpillé — le plus petit fait ${smallest} tuiles d'un seul tenant`);
+    ok(sizes.length <= 4, `étage ${f} : au plus 4 étangs (${sizes.length} trouvés, tailles ${sizes.join('/')})`);
     ok(G.map[G.exit.y][G.exit.x] === 0, `étage ${f} : le portail est sur la terre ferme`);
     ok(G.map[G.player.y][G.player.x] !== 2, `étage ${f} : le héros ne démarre pas dans un lac`);
   }

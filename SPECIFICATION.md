@@ -418,15 +418,21 @@ Grille 50×50 remplie de murs (1). Quatre passes (connexité garantie : on ne fa
 4. **Garantie 2×2** : l'érosion peut laisser des lamelles d'1 tuile — toute case praticable
    doit faire partie d'un **carré 2×2 ouvert** (sprites héros 1×2, gros monstres) ; sinon le
    carré 2×2 qui la contient est ouvert de force (bornes [1,48] respectées).
-5. **🌊 Lacs (Lot 27)** : **2 à 4 lacs** de 6-16 tuiles (valeur de tuile **2**) posés sur du sol
-   déjà creusé, à ≥ 8 cases du départ (croissance par frontière aléatoire, berges irrégulières —
-   72 % d'expansion par voisin). Puis :
+5. **🌊 Lacs (Lot 27/30)** : **2 à 4 étangs COMPACTS** (valeur de tuile **2**) posés sur du sol
+   déjà creusé, à ≥ 8 cases du départ, centrés sur une **poche bien ouverte** (le 3×3 autour
+   de la graine est tout sol) : **disque à cœur plein** (rayon R−0,5, R ∈ 2-3) puis **berge
+   arrondie** (anneau extérieur, 60 %) qui **ne pousse qu'adjacente à l'eau déjà posée** —
+   chaque étang est donc **d'un seul tenant par construction** (13-60 tuiles), fini les
+   flaques éparpillées de la croissance par frontière aléatoire. Puis :
    - **réparation de connexité** : BFS depuis le départ ; toute case de sol devenue
-     **inatteignable** est **absorbée par l'eau** (valeur 2) → 100 % du sol final est connexe
-     au départ, et le portail (choisi après, parmi les cases `dist ≥ 18`) est forcément sur
-     la terre ferme ;
+     **inatteignable** est **rebouchée en mur** (Lot 30 : en mur, pas en eau — l'eau reste
+     exactement les étangs posés) → 100 % du sol final est connexe au départ, et le portail
+     (choisi après, parmi les cases `dist ≥ 18`) est forcément sur la terre ferme ;
    - **2ᵉ passe de garantie 2×2** étendue aux bords [1,48] (un lac peut laisser une lamelle
-     de sol entre deux berges ; on ne fait que rouvrir des murs, l'eau n'est jamais touchée).
+     de sol entre deux berges) : l'invariant devient **carré 2×2 sans mur** — l'eau compte
+     comme ouverte (un sprite héros 1×2 qui déborde sur un lac rend bien, déborde dans un
+     mur non) ; on ne fait que rouvrir des murs, **l'eau n'est jamais recouverte** (l'ancienne
+     version écrasait des tuiles de lac en sol et fendait les étangs en flaques).
    - **Règles des lacs** : infranchissables pour les héros (`tryMove`/avance différée : bloqué,
      message, aucun tour consommé), les sbires et les monstres terrestres (`monCanEnter`) ;
    **l'Hydre, la Sirène des abysses et le Dragon nagent** (`LAKE_SWIMMERS`) — mais **en nageant
@@ -958,6 +964,12 @@ monstre visible, le portail exploré **ou le héros actif** est dessiné sous le
   montent en stats automatiquement), **lacs** (2-4 par étage, traversés uniquement
   par hydre/sirène/dragon — qui ne peuvent **pas tirer en nageant**), porteur
   d'artéfact visible dans le labo, bouton 👥 retiré du HUD (touche T conservée).
+- **Lot 30 (compacité des lacs)** : les étangs sont des **disques compacts**
+  (cœur plein + berge qui ne pousse qu'adjacente à l'eau, 13-60 tuiles d'un
+  seul tenant) au lieu de flaques de croissance aléatoire ; les poches de
+  couloirs coupées sont **rebouchées en mur** (plus jamais converties en eau)
+  et la garantie 2×2 devient **« sans mur »** (l'eau compte comme ouverte) —
+  l'eau finale est exactement les 2-4 étangs posés, zéro flaque parasite.
   Après ces changements, le bot moyen-fort tient toujours l'étage 5-10 en
   solo (les zones ×1,5 compensent l'adoucissement des monstres) — en équipe, il
   descend plus profond grâce aux niveaux partagés des réservistes.

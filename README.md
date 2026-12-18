@@ -290,13 +290,14 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
 - Les monstres à distance ont une portée de **3 cases** (le Dieu du Chaos : 5).
 - Les monstres vous repèrent à **16 cases** en ligne de vue et vous pourchassent — mais ils ne
   peuvent **jamais traverser les murs** : un mur reste un abri sûr.
-- **🌊 Lacs** : chaque étage contient **2 à 4 lacs** (eaux bleues animées). **Personne ne peut
+- **🌊 Lacs** : chaque étage contient **2 à 4 étangs compacts** (eaux bleues animées, disques
+  de 13-60 tuiles d'un seul tenant — jamais de flaques éparpillées). **Personne ne peut
   nager** — ni les héros, ni les sbires, ni les monstres terrestres — à l'exception de l'**Hydre**,
   de la **Sirène des abysses** et du **Dragon** : eux traversent l'eau pour vous surprendre.
   Un monstre **en train de nager ne peut ni tirer ni chanter** (il doit approcher au contact),
   et la **ligne de vue passe au-dessus de l'eau** : on peut tirer par-dessus un lac. Les lacs
-  ne coupent jamais l'étage en deux (les poches isolées sont absorbées par l'eau) et le portail
-  reste toujours sur la terre ferme.
+  ne coupent jamais l'étage en deux (les poches de couloirs isolées sont rebouchées en rocher)
+  et le portail reste toujours sur la terre ferme.
 
 ## 🛠 Développement
 Aucun build : `index.html` inclut directement les fichiers du projet.
