@@ -2,8 +2,8 @@
 /* =========================================================================
    TESTS HEADLESS — Royaumes du Chaos
    -------------------------------------------------------------------------
-   Charge le moteur du jeu (scripts inline de index.html, assemblé par
-   build.py) dans un DOM factice
+   Charge le moteur du jeu (fichiers de js/, dans l'ordre du chargeur
+   loader.js) dans un DOM factice
    (Node + vm), puis :
      1. vérifie les mécaniques (tests unitaires, asserts) ;
      2. simule des parties complètes avec un bot par classe (équilibre).
@@ -18,13 +18,17 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-/* ---------- 1. Extraire le moteur depuis index.html ----------
-   Chaque <script> (un par fichier de src/js/) est exécuté SÉPARÉMENT, dans
-   l'ordre, comme le fait le navigateur : une fonction appelée au chargement
-   d'un fichier doit donc être définie dans un fichier précédent. */
-const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-if (!scripts.length) { console.error('✖ Aucun <script> trouvé dans index.html'); process.exit(1); }
+/* ---------- 1. Charger le moteur : fichiers listés par loader.js ----------
+   Chaque fichier est exécuté SÉPARÉMENT, dans l'ordre, comme le fait le
+   navigateur : une fonction appelée au chargement d'un fichier doit donc être
+   définie dans un fichier précédent. */
+const loaderSrc = fs.readFileSync(path.join(__dirname, 'loader.js'), 'utf8');
+const listMatch = loaderSrc.match(/const FILES = \[([\s\S]*?)\];/);
+if (!listMatch) { console.error('✖ Liste FILES introuvable dans loader.js'); process.exit(1); }
+const files = [...listMatch[1].matchAll(/'([^']+\.js)'/g)].map(m => m[1]);
+const orphans = fs.readdirSync(path.join(__dirname, 'js')).filter(f => f.endsWith('.js') && !files.includes(f));
+if (orphans.length) { console.error('✖ Fichier(s) de js/ absent(s) de loader.js : ' + orphans.join(', ')); process.exit(1); }
+const scripts = files.map(f => ({ name: 'js/' + f, src: fs.readFileSync(path.join(__dirname, 'js', f), 'utf8') }));
 
 /* ---------- 2. DOM factice ---------- */
 const ctxAny = new Proxy(function () {}, {
@@ -101,10 +105,7 @@ globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INF
   resetUI:()=>{ modalOpen=false; G.state='play'; G.modalQueue.length=0; G.afterModal=null; } };`;
 
 try {
-  for (const src of scripts) {
-    const name = (src.match(/^\/\* ---- (js\/[^ ]+) ---- \*\//m) || [, 'index.html<script>'])[1];
-    vm.runInContext(src, sandbox, { filename: name });
-  }
+  for (const { name, src } of scripts) vm.runInContext(src, sandbox, { filename: name });
   vm.runInContext(expose, sandbox, { filename: 'test.js<expose>' });
 } catch (e) {
   console.error('✖ Le moteur du jeu plante au chargement :', e);
@@ -1450,7 +1451,7 @@ function monsterTests() {
 
 const runs = (() => { const i = args.indexOf('--sim'); return i >= 0 ? Math.max(1, parseInt(args[i + 1], 10) || 1) : 1; })();
 
-console.log('⚔ ROYAUMES DU CHAOS — tests headless (moteur chargé depuis index.html)');
+console.log('⚔ ROYAUMES DU CHAOS — tests headless (moteur chargé depuis js/, ordre de loader.js)');
 unitTests();
 genTests();
 buffTests();

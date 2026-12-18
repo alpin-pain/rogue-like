@@ -1,7 +1,7 @@
 # Royaumes du Chaos ⚔
 
-Un roguelike médiéval 2D jouable dans le navigateur, dans un seul fichier : `index.html`
-(assemblé à partir de `src/`, voir [Développement](#-développement)).
+Un roguelike médiéval 2D jouable dans le navigateur : ouvrez `index.html` (voir
+[Développement](#-développement) pour l'organisation des fichiers).
 Ouvrez-le simplement avec votre navigateur (double-clic) — aucune installation nécessaire.
 
 ## But du jeu
@@ -267,9 +267,9 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
 - **Murs texturés** : les murs affichent l'image `mur sprite.webp`, **agrandie** (l'image
   couvre un bloc de 2×2 tuiles, continue d'un mur à l'autre) — texture pure, sans faces
   directionnelles.
-- 🖼️ Les images sont **embarquées dans le fichier `index.html`** (data URI) : le jeu marche
+- 🖼️ Les images sont **embarquées dans `js/sprites-data.js`** (data URI) : le jeu marche
   en double-clic, sans dossier `images/`. Pour ajouter/remplacer une image : mettez-la dans
-  `images/`, lancez `python3 build.py`, puis **rechargez avec Ctrl+F5** (le navigateur
+  `images/`, lancez `node tools/embed-sprites.js`, puis **rechargez avec Ctrl+F5** (le navigateur
   garde l'ancienne version en cache — c'est aussi la raison la plus fréquente d'un design
   « qui ne change pas »).
 - Les monstres à distance ont une portée de **3 cases** (le Dieu du Chaos : 5).
@@ -277,25 +277,22 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
   peuvent **jamais traverser les murs** : un mur reste un abri sûr.
 
 ## 🛠 Développement
-`index.html` est **généré** : on ne le modifie pas à la main. Les sources sont :
+Aucun build : `index.html` inclut directement les fichiers du projet.
 
 | Chemin | Contenu |
 |---|---|
-| `src/index.html` | la page HTML (version de développement) |
-| `src/style.css` | la feuille de style |
-| `src/loader.js` | le chargeur : liste **ordonnée** des scripts de `src/js/` |
-| `src/js/*.js` | le moteur, découpé par thème (données, état, sprites, donjon, combat, IA, rendu…) |
-| `images/` | les sprites |
+| `index.html` | la page HTML ; charge `style.css` puis `loader.js` |
+| `style.css` | la feuille de style |
+| `loader.js` | le chargeur : liste **ordonnée** des scripts de `js/`, inclus à l'ouverture de la page |
+| `js/*.js` | le moteur, découpé par thème (données, état, sprites, donjon, combat, IA, rendu…) |
+| `js/sprites-data.js` | les images de `images/` en data URI (fichier généré) |
+| `images/` | les sprites sources |
+| `tools/embed-sprites.js` | régénère `js/sprites-data.js` |
 
-- **Jouer la version de développement** : ouvrez `src/index.html`. Le chargeur insère les
-  scripts dans l'ordre de sa liste. Les sprites viennent du dossier `images/` : en double-clic
-  (`file://`), le navigateur bloque le retrait du fond. Servez plutôt le dossier du projet,
-  par exemple `python3 -m http.server`, puis ouvrez `http://localhost:8000/src/`.
-- **Ajouter un script** : créez-le dans `src/js/` et ajoutez-le à la liste `FILES` de
-  `src/loader.js`, à sa place. Les fichiers partagent la portée globale : ce qu'un fichier
+- **Ajouter un script** : créez-le dans `js/` et ajoutez-le à la liste `FILES` de
+  `loader.js`, à sa place. Les fichiers partagent la portée globale : ce qu'un fichier
   appelle **au chargement** doit être défini dans un fichier précédent.
-- **Assembler le jeu autonome** : `python3 build.py` régénère `index.html` (CSS inline,
-  un `<script>` inline par fichier, images en data URI). `python3 build.py --check` vérifie
-  qu'il est à jour.
-- **Tests** : `node test.js` (voir `node test.js --unit`, `--sim N`). Les tests portent sur
-  `index.html` : relancez `build.py` avant.
+- **Ajouter ou remplacer une image** : mettez-la dans `images/`, lancez
+  `node tools/embed-sprites.js`, puis rechargez avec Ctrl+F5.
+- **Tests** : `node test.js` (voir `node test.js --unit`, `--sim N`). Les fichiers de `js/`
+  sont chargés dans l'ordre de `loader.js`, un par un, comme dans le navigateur.

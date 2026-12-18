@@ -11,7 +11,10 @@
 
 - **Roguelike médiéval 2D, tour par tour, tuiles**, jouable **dans le navigateur** depuis un
   fichier local (`file://`) — **aucun serveur, aucune dépendance, aucun build**.
-- **Un seul fichier** : `index.html` (HTML + CSS + un unique `<script>` JavaScript vanilla).
+- **Fichiers** : `index.html` (HTML) inclut `style.css` et `loader.js` ; le chargeur insère
+  les scripts JavaScript vanilla de `js/` dans l'ordre de sa liste `FILES` (`async=false`,
+  portée globale partagée, compatible `file://`). Les sections ci-dessous correspondent à ces
+  fichiers (utilitaires → `util.js`, données → `data-*.js`, … démarrage → `main.js`).
   Un `README.md` (manuel joueur) et ce `SPECIFICATION.md` l'accompagnent.
 - Canvas plein écran, rendu `requestAnimationFrame`, emoji comme sprites.
 - But : descendre les **150 étages** et vaincre le **Dieu du Chaos** (étage 150).
@@ -841,12 +844,11 @@ couronne de cristaux, six bras d'ombre) ; aucun fichier requis.
 2. **recadrage** (`cropToContent`) sur la boîte englobante des pixels opaques (α > 8).
 Mode `raw` (texture de mur uniquement) : image dessinée brute, sans détourage ni recadrage.
 
-**Embarquement** (`SPRITE_DATA`, généré par `python3 build.py`) : toutes les images
-du dossier `images/` sont encodées **en data URI dans index.html** — le jeu fonctionne en
+**Embarquement** (`SPRITE_DATA`, `js/sprites-data.js`, généré par `node tools/embed-sprites.js`) :
+toutes les images du dossier `images/` sont encodées **en data URI** — le jeu fonctionne en
 double-clic (`file://`) sans dossier : en `file://`, une image de dossier rend le canvas
 « tainted » (cross-origin) et le retrait du fond échoue ; une data URI est same-origin.
-`loadSprite` utilise `SPRITE_DATA[file]`, sinon le dossier `IMG_DIR` en repli (version de
-développement `src/` : `SPRITE_DATA` vide, `IMG_DIR='../images/'`). Ajouter ou
+`loadSprite` utilise `SPRITE_DATA[file]`, sinon le dossier `IMG_DIR` (`images/`) en repli. Ajouter ou
 remplacer une image → relancer le script puis recharger la page (Ctrl+F5).
 
 **Tailles** : monstres = hauteur en tuiles par type (`MONSTER_SCALE` : goblin 0,9 → roi

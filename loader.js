@@ -1,14 +1,14 @@
 /* =========================================================================
-   CHARGEUR — version de développement (src/index.html)
+   CHARGEUR — inclut les scripts du jeu (dossier js/) à l'ouverture de la page
    -------------------------------------------------------------------------
-   Insère les scripts du jeu dans la page, dans l'ORDRE de la liste :
-   async=false garantit qu'ils s'exécutent l'un après l'autre, comme des
-   balises <script> classiques (fonctionne aussi en double-clic, file://).
+   Insère les scripts dans l'ORDRE de la liste : async=false garantit qu'ils
+   s'exécutent l'un après l'autre, comme des balises <script> classiques
+   (fonctionne aussi en double-clic, file://, sans serveur).
    Les fichiers partagent la portée globale : une déclaration (const, let,
-   function) est visible dans les fichiers SUIVANTS.
+   function) est visible dans les fichiers SUIVANTS — ce qu'un fichier appelle
+   au chargement doit donc être défini plus haut dans la liste.
 
-   build.py lit cette même liste pour assembler index.html (jeu autonome) :
-   ajouter un fichier ici suffit, dans les deux versions.
+   test.js lit cette même liste : ajouter un fichier ici suffit.
    ========================================================================= */
 (function () {
   'use strict';
@@ -18,7 +18,7 @@
     'data-monsters.js', // monstres
     'data-items.js',    // armes, fusion, spécialités, artefacts, ingrédients, potions
     'state.js',         // état global G, canvas, taille des tuiles
-    'sprites-data.js',  // images (vide en dev, data URI dans index.html)
+    'sprites-data.js',  // images en data URI (node tools/embed-sprites.js)
     'sprites.js',       // chargement et détourage des sprites
     'dungeon.js',       // génération d'étage, visibilité
     'player.js',        // joueur
