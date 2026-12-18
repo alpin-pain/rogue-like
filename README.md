@@ -239,7 +239,8 @@ trouve dessous, pour ne rien perdre de vue.
 
 S'y ajoutent des monstres présents sur une **tranche d'étages** — ils apportent les natures
 **eau, air et lumière** (chaque élément a désormais une proie) et de nouvelles tactiques
-(**attaque réduite de moitié** par rapport à leur introduction : ils gagnent en tactique ce
+(**attaque réduite de moitié** par rapport à leur introduction, puis réajustée :
+le diablotin, le golem, la sirène et le spectre sont remontés — ils gagnent en tactique ce
 qu'ils ont perdu en brutalité) :
 
 | Étages | Monstre | Nature | Capacité — comment y répondre |

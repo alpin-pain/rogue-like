@@ -153,7 +153,7 @@ function unitTests() {
   eq(g.atk, 5, 'goblin niv 1 : 5 att (4 × 1.3)');
   const o = T.makeMonster('orc', 0, 0, 1);
   eq(o.maxhp, 49, 'orc niv 1 : 49 PV (38 × 1.3)');
-  eq(o.atk, 9, 'orc niv 1 : 9 att (7 × 1.3)');
+  eq(o.atk, 7, 'orc niv 1 : 7 att (5 × 1.3 — Lot 29 : adouci)');
   const d = T.makeMonster('demon', 0, 0, 1);
   eq(d.maxhp, 75, 'démon niv 1 : 75 PV (58 × 1.3)');
   eq(d.atk, 16, 'démon niv 1 : 16 att (12 × 1.3)');
@@ -1661,9 +1661,10 @@ function monsterTests() {
   hy.hp = 100; hy.statuses.burn = 2; T.monsterAct(hy);
   eq(hy.hp, 100, 'hydre brûlée : pas de régénération');
 
-  /* ⚔ Lot 27 : l'ATTAQUE des 8 nouveaux monstres est adoucie de 50 % */
-  const ATK27 = { gelee: 2, diablotin: 3, harpie: 3, golem: 4, sirene: 5, spectre: 5, seraphin: 7, hydre: 8 };
-  for (const k of NEW) eq(T.MONSTERS[k].atk, ATK27[k], `${k} : attaque réduite de moitié (${ATK27[k]})`);
+  /* ⚔ Lot 27/29 : attaque des 8 nouveaux monstres — divisée de moitié à leur
+     introduction, puis réajustée (Lot 29 : diablotin/golem/sirène/spectre remontent) */
+  const ATK27 = { gelee: 2, diablotin: 5, harpie: 3, golem: 6, sirene: 7, spectre: 8, seraphin: 7, hydre: 8 };
+  for (const k of NEW) eq(T.MONSTERS[k].atk, ATK27[k], `${k} : attaque de base ${ATK27[k]} (en jeu ×1,3)`);
 
   /* 🌊 Lot 27 : LACS — infranchissables pour les héros et les monstres
      terrestres, traversables par hydre / sirène / dragon */
