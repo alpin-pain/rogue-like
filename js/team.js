@@ -69,7 +69,9 @@ function chooseEvolutionFor(m){
 function showTeamModal(){
   if(G.state!=='play' || modalOpen || G.modalQueue.length) return;
   let html=`<h1>👥 Équipe (${G.team.length}/${TEAM_MAX})</h1>
-    <p>Le <b>héros actif</b> se déplace, combat et gagne les XP. Échangez quand vous le souhaitez —
+    <p>Le <b>héros actif</b> se déplace et combat — mais depuis le Lot 27, <b>tous les héros vivants
+    gagnent l'XP</b> de chaque monstre vaincu (les réservistes montent en stats automatiquement).
+    Échangez quand vous le souhaitez —
     chaque héros conserve son niveau, ses XP, ses compétences et son arme.
     💙 <b>Mana partagé</b> : ${G.mana}/${G.manaMax} — un seul réservoir pour toute l'équipe
     (sa capacité est la somme des réserves de chacun).</p>`;

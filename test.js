@@ -101,7 +101,7 @@ globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INF
   monsterMeleeAttack, monsterRangedAttack, updateSkillbarAlpha, updateHudAlpha, showTutorial,
   HERO_SPRITES, EVO_SPRITES, EVO_ELEMENT, MONSTER_SPRITES, MONSTER_SCALE, SPRITES, heroSprite,
   SPRITE_DATA, WALL_SPRITE, applyBuff, updateBuffBar, queueMove,
-  monsterAct, killMonster, meleeType, MONSTER_WEIGHT,
+  monsterAct, killMonster, meleeType, MONSTER_WEIGHT, stepToward, monCanEnter, gainXp, skillDmg,
   atkRange, sanitizeVitals, specVal, weaponStatLine, weaponSpecDesc, weaponFlat, weaponMult,
   get TILE(){ return T; },
   resetUI:()=>{ modalOpen=false; G.state='play'; G.modalQueue.length=0; G.afterModal=null; } };`;
@@ -369,6 +369,18 @@ function laboTests() {
   T.fuseAll();  // sans doublons : ne fait rien, ne crashe pas
   ok(G.bag.weapons.length === 1 && G.bag.artifacts.length === 1, 'fuseAll sans doublon : le sac est inchangé');
 
+  /* 🔷 Lot 27 : le labo montre SUR QUI chaque artéfact est équipé (réservistes) */
+  const h2 = JSON.parse(JSON.stringify(G.player));
+  h2.name = 'Réserve Test'; h2.emoji = '🧙';
+  h2.artifacts = [{ id: 'oeil', lvl: 2 }];
+  G.team.push(h2);
+  T.resetUI();
+  T.showLaboModal();
+  ok(/Artéfacts de 🧙 Réserve Test \(1\//.test(modal._html), 'labo : section « Artéfacts de X » propre à chaque héros réserviste');
+  ok(/équipé sur 🧙 Réserve Test/.test(modal._html) && /Œil du Chaos/.test(modal._html),
+    'labo : chaque artéfact de réserviste affiche son porteur à côté de lui');
+  G.team.length = 1;
+
   T.resetUI();
   G.bag.weapons = []; G.bag.artifacts = [];
 }
@@ -475,19 +487,57 @@ function animTests() {
   const pa = G.anims.find(a => a.x1 === far.x && a.y1 === far.y);
   ok(!!pa && pa.kind === 'bolt', 'attaque de base à distance : animation bolt (trait) vers la cible cliquée');
 
-  /* splash2 (Rafale Tranchante) : animations sur les 2 plus proches SEULEMENT */
+  /* splash2 (Rafale Tranchante, Lot 27) : animations sur les 4 plus proches
+     SEULEMENT, dégâts ×1,5 — un 5e ennemi à portée reste intouché */
   G.monsters = []; G.anims = [];
   const e1 = mkMon(p.x + 1, p.y), e2 = mkMon(p.x + 2, p.y), e3 = mkMon(p.x + 3, p.y);
-  G.monsters.push(e1, e2, e3);
+  const e4 = mkMon(p.x - 1, p.y), e5 = mkMon(p.x, p.y + 1);
+  G.monsters.push(e1, e2, e3, e4, e5);
   p.skills = T.SKILLS.mage.slice(0, 3).map(d => ({ def: d, up: 0, cool: 0 }));
   G.mana = 100;
   const m3 = p.skills.findIndex(s => s.def.id === 'm3');
   const e1X = e1.x, e2X = e2.x, e3X = e3.x;
+  const hpS = [e1, e2, e3, e4, e5].map(m => m.hp);
   T.castSkill(m3);
-  eq(myBolts().length, 2, 'splash2 : exactement 2 projectiles (les 2 cibles frappées)');
+  eq(myBolts().length, 4, 'splash2 : exactement 4 projectiles (les 4 cibles frappées)');
   ok(G.anims.some(a => a.kind === 'bolt' && a.x1 === e1X) && G.anims.some(a => a.kind === 'bolt' && a.x1 === e2X),
-    'splash2 : les projectiles visent les 2 ennemis les plus proches');
-  ok(!G.anims.some(a => a.x1 === e3X && a.y1 === e3.y), 'splash2 : aucune animation sur le 3e ennemi (non ciblé)');
+    'splash2 : les projectiles visent les ennemis les plus proches');
+  ok(!G.anims.some(a => a.x1 === e3X && a.y1 === e3.y), 'splash2 : aucune animation sur le 5e ennemi (le plus lointain)');
+  ok(hpS[2] === e3.hp, 'splash2 : le 5e ennemi (le plus lointain) ne perd aucun PV');
+  ok(hpS[0] - e1.hp > 0 && hpS[3] - e4.hp === hpS[0] - e1.hp, 'splash2 : dégâts identiques sur chaque cible (zone ×1,5)');
+
+  /* ⚔ Lot 27 — TOUTES les attaques de zone (aoe + splash2, classes de base ET
+     évolutions) : 4 cibles maximum, dégâts ×1,5, refus sans cible à portée */
+  {
+    const zoneDefs = [];
+    for (const arr of Object.values(T.SKILLS)) arr.forEach(d => { if (d.effect === 'aoe' || d.effect === 'splash2') zoneDefs.push(d); });
+    for (const evos of Object.values(T.EVOLUTIONS)) evos.forEach(e => e.skills.forEach(d => { if (d.effect === 'aoe' || d.effect === 'splash2') zoneDefs.push(d); }));
+    ok(zoneDefs.length >= 20, `attaques de zone recensées : ${zoneDefs.length} (classes de base + évolutions)`);
+    for (const d of zoneDefs) {
+      T.startGame('mage'); T.resetUI();
+      G.map = flat(); G.vis = seen(); G.explored = seen(); G.monsters = []; G.anims = [];
+      const pz = G.player; pz.x = 25; pz.y = 25;
+      pz.skills = [{ def: d, up: 0, cool: 0 }];
+      G.mana = 1000;
+      const r = Math.max(1, d.range || 3);
+      const fifth = r === 1 ? [1, 1] : [r, 0];          // le plus lointain : jamais ciblé
+      const offs = [[1, 0], [-1, 0], [0, 1], [0, -1], fifth];
+      const mons = offs.map(o => mkMon(pz.x + o[0], pz.y + o[1]));
+      G.monsters.push(...mons);
+      const hpB = mons.map(m => m.hp);
+      T.castSkill(0);
+      eq(mons.filter((m, i) => m.hp < hpB[i]).length, 4, `${d.id} ${d.name} (${d.effect}) : exactement 4 cibles touchées`);
+      ok(mons[4].hp === hpB[4], `${d.id} : la 5e cible (la plus lointaine) reste intacte`);
+      const expD = Math.max(1, Math.round(Math.round(T.skillDmg(pz.skills[0]) * 1.5)
+        * T.typeMult(d.type, 'terre') * T.elemBonus(pz, 'terre', d.type)));
+      eq(hpB[0] - mons[0].hp, expD, `${d.id} : dégâts de zone ×1,5 (${hpB[0] - mons[0].hp} attendus ${expD})`);
+      /* zone lancée sans cible à portée : refusée, aucun mana gaspillé */
+      G.monsters = []; G.mana = 1000; pz.skills[0].cool = 0;
+      const t0 = G.turn;
+      T.castSkill(0);
+      ok(G.mana === 1000 && G.turn === t0, `${d.id} : zone sans cible refusée (mana intact, tour non consommé)`);
+    }
+  }
 
   /* ring : buff self (Mur de Pierre, tank) */
   T.startGame('tank');
@@ -1021,7 +1071,7 @@ function bfsStep(sx, sy, tx, ty) {
   const S = G.map.length;
   if (sx === tx && sy === ty) return null;
   const start = sy * S + sx, target = ty * S + tx;
-  if (G.map[ty][tx] === 1) return null;
+  if (G.map[ty][tx] !== 0) return null;   // cible dans un mur ou un lac 🌊 (le bot ne nage pas)
   const prev = new Int32Array(S * S).fill(-1);
   const q = [start]; prev[start] = start;
   let head = 0;
@@ -1032,7 +1082,7 @@ function bfsStep(sx, sy, tx, ty) {
     for (const [dx, dy] of DIRS4) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
-      if (G.map[ny][nx] === 1) continue;
+      if (G.map[ny][nx] !== 0) continue;   // murs ET lacs : le bot contourne
       const ni = ny * S + nx;
       if (prev[ni] !== -1) continue;
       prev[ni] = cur; q.push(ni);
@@ -1282,10 +1332,10 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
 
     /* garde-fou : aucun tour consommé → on force la fin du tour */
     if (G.turn === turnBefore && G.state === 'play') T.endTurn();
-    if (DEBUG && (clsId === 'mage' || clsId === 'epeiste') && G.floor >= 1) {
+    if (DEBUG && (clsId === 'mage' || clsId === 'epeiste' || clsId === 'archer') && G.floor >= 1) {
       const ad = aliveMons().filter(m => T.cheb(m, p) <= 1).length;
       const nd = aliveMons().length ? Math.min(...aliveMons().map(m => T.cheb(m, p))) : -1;
-      console.log(`      t${G.turn} f${G.floor} hp${Math.round(p.hp)}/${p.maxhp} mana${G.mana} adj${ad} dMin${nd} kS${kiteStuck} mons${aliveMons().length}`);
+      console.log(`      t${G.turn} f${G.floor} hp${Math.round(p.hp)}/${p.maxhp} mana${G.mana} adj${ad} dMin${nd} kS${kiteStuck} mons${aliveMons().length} @${p.x},${p.y} ` + aliveMons().map(m => `${m.type}@${m.x},${m.y}${m.active ? 'A' : 'z'}${G.map[m.y][m.x] === 2 ? 'EAU' : ''}`).join(' '));
     }
   }
 }
@@ -1602,6 +1652,59 @@ function monsterTests() {
   ok(hy.hp > 100, 'hydre : régénère');
   hy.hp = 100; hy.statuses.burn = 2; T.monsterAct(hy);
   eq(hy.hp, 100, 'hydre brûlée : pas de régénération');
+
+  /* ⚔ Lot 27 : l'ATTAQUE des 8 nouveaux monstres est adoucie de 50 % */
+  const ATK27 = { gelee: 2, diablotin: 3, harpie: 3, golem: 4, sirene: 5, spectre: 5, seraphin: 7, hydre: 8 };
+  for (const k of NEW) eq(T.MONSTERS[k].atk, ATK27[k], `${k} : attaque réduite de moitié (${ATK27[k]})`);
+
+  /* 🌊 Lot 27 : LACS — infranchissables pour les héros et les monstres
+     terrestres, traversables par hydre / sirène / dragon */
+  p = setup();
+  G.map[25][26] = 2; G.map[26][25] = 2;   // deux tuiles d'eau autour du héros
+  const t0 = G.turn;
+  T.tryMove(1, 0);
+  ok(p.x === 25 && p.y === 25 && G.turn === t0, 'héros : le lac bloque comme un mur (aucun tour consommé)');
+  const orc = spawn('orc', 27, 27), gob2 = spawn('goblin', 40, 40);
+  const hyd = spawn('hydre', 27, 25), sir2 = spawn('sirene', 30, 30), dra = spawn('dragon', 35, 35);
+  ok(T.monCanEnter(hyd, 26, 25) && T.monCanEnter(sir2, 26, 25) && T.monCanEnter(dra, 26, 25),
+    'hydre, sirène des abysses et dragon : autorisés dans l\'eau');
+  ok(!T.monCanEnter(orc, 26, 25) && !T.monCanEnter(gob2, 26, 25),
+    'orc et goblin : l\'eau leur est interdite');
+  T.stepToward(hyd, 26, 25);
+  ok(hyd.x === 26 && hyd.y === 25, 'hydre : nage jusqu\'à la case d\'eau ciblée');
+  T.stepToward(orc, 26, 25);
+  ok(!(orc.x === 26 && orc.y === 25), 'orc : contourne le lac (jamais dans l\'eau)');
+  /* le chant de la sirène n'attire jamais le héros dans un lac */
+  p = setup();
+  const sir3 = spawn('sirene', 30, 25); sir3.cd = 4;          // même géométrie que le test de chant
+  G.map[25][26] = 2; G.map[25][27] = 2; G.map[25][28] = 2;    // lac continu entre le héros et la sirène
+  T.monsterAct(sir3);
+  ok(p.x === 25 && G.map[p.y][p.x] !== 2, 'sirène : le chant ne tire jamais le héros dans l\'eau');
+
+  /* génération : chaque étage a ses lacs, portail et départ sur la terre ferme */
+  for (let f = 1; f <= 4; f++) {
+    T.spawnFloor(f);
+    let n = 0; G.map.forEach(row => row.forEach(v => { if (v === 2) n++; }));
+    ok(n >= 2, `étage ${f} : au moins 2 tuiles de lac générées (${n} trouvées)`);
+    ok(G.map[G.exit.y][G.exit.x] === 0, `étage ${f} : le portail est sur la terre ferme`);
+    ok(G.map[G.player.y][G.player.x] !== 2, `étage ${f} : le héros ne démarre pas dans un lac`);
+  }
+
+  /* ⭐ Lot 27 : XP PARTAGÉE — chaque héros vivant gagne l'XP complète */
+  p = setup();
+  const h2 = JSON.parse(JSON.stringify(p));
+  h2.name = 'Réserve XP'; h2.xp = 0; h2.level = 1; h2.hp = h2.maxhp = 100; h2.maxmp = 20;
+  const h3 = JSON.parse(JSON.stringify(p));
+  h3.name = 'KO XP'; h3.hp = 0; h3.xp = 0;
+  G.team.push(h2, h3);
+  const xpActif0 = p.xp, mh0 = h2.maxhp;
+  T.gainXp(500);
+  ok(p.xp !== xpActif0 || p.level > 1, 'héros actif : gagne l\'XP du monstre vaincu');
+  ok(h2.level > 1, 'réserviste vivant : monte de niveau avec l\'XP partagée (XP complète)');
+  ok(h2.maxhp > mh0 && h2.hp > 0, 'réserviste vivant : gains de PV max et soin de montée appliqués');
+  ok(h3.xp === 0, 'héros KO : ne gagne pas d\'XP tant qu\'il n\'est pas ressuscité');
+  G.team.length = 1;
+  G.pendingLevels = 0;
   T.resetUI();
 }
 

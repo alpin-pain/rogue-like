@@ -160,15 +160,36 @@ function showClassSelect(){
 
 /* ---------- Montée de niveau ---------- */
 function gainXp(n){
-  const p=G.player;
-  p.xp+=n;
-  while(p.xp>=xpNext(p.level)){
-    p.xp-=xpNext(p.level);
-    p.level++;
-    p.maxhp+=p.hpG; p.hp=Math.min(p.maxhp, p.hp+Math.round(p.maxhp*0.5));
-    p.maxmp+=p.mpG; syncMana(); G.mana=Math.min(G.manaMax, G.mana+Math.round(p.maxmp*0.5));
-    G.pendingLevels++;
-    log(`🌟 NIVEAU ${p.level} ! +${p.hpG} PV max, +${p.mpG} mana max (réservoir de l'équipe).`, '#ffd54f');
+  /* ⭐ Lot 27 : XP PARTAGÉE — chaque héros VIVANT de l'équipe gagne l'XP
+     complète du monstre vaincu, même les réservistes qui n'ont pas porté
+     le coup fatal. Le héros actif choisit sa récompense (compétence /
+     amélioration) via la modale ; les réservistes appliquent
+     automatiquement les gains de stats (un message résume la montée). */
+  for(const h of G.team){
+    if(h.hp<=0) continue;                    // 💀 KO : pas d'XP tant qu'il n'est pas ressuscité
+    h.xp+=n;
+    if(h===G.player){
+      while(h.xp>=xpNext(h.level)){
+        h.xp-=xpNext(h.level);
+        h.level++;
+        h.maxhp+=h.hpG; h.hp=Math.min(h.maxhp, h.hp+Math.round(h.maxhp*0.5));
+        h.maxmp+=h.mpG; syncMana(); G.mana=Math.min(G.manaMax, G.mana+Math.round(h.maxmp*0.5));
+        G.pendingLevels++;
+        log(`🌟 NIVEAU ${h.level} ! +${h.hpG} PV max, +${h.mpG} mana max (réservoir de l'équipe).`, '#ffd54f');
+      }
+    } else {
+      let gained=0;
+      while(h.xp>=xpNext(h.level)){
+        h.xp-=xpNext(h.level);
+        h.level++;
+        h.maxhp+=h.hpG; h.hp=Math.min(h.maxhp, h.hp+Math.round(h.maxhp*0.5));
+        h.maxmp+=h.mpG; gained++;
+      }
+      if(gained){
+        syncMana();
+        log(`🌟 ${h.emoji} ${h.name} (réserve) atteint le niveau ${h.level} ! +${gained*h.hpG} PV max, +${gained*h.mpG} mana max de réservoir.`, '#ffd54f');
+      }
+    }
   }
   queueLevelUp();
 }

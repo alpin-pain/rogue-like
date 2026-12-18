@@ -30,6 +30,18 @@ function draw(now){
         ctx.fillStyle=vis?'#2c2740':'#1a1826';
         ctx.fillRect(px+2,py+2,T-4,T-4);
       }
+    } else if(G.map[y][x]===2){
+      /* 🌊 lac : infranchissable (sauf hydre / sirène / dragon) ; la ligne de
+         vue passe au-dessus. Reflet animé + assombri hors du champ de vision */
+      ctx.fillStyle=vis?'#1d5080':'#10304b';
+      ctx.fillRect(px,py,T,T);
+      if(vis){
+        const ph=Math.sin(now/650 + x*0.9 + y*1.4);
+        ctx.fillStyle='rgba(140,205,255,'+(0.10+0.10*ph).toFixed(3)+')';
+        ctx.fillRect(px+2, py+3+Math.round(ph*T/10), T-4, Math.max(2,Math.round(T/5)));
+        ctx.fillStyle='rgba(140,205,255,'+(0.05+0.05*(1-ph)).toFixed(3)+')';
+        ctx.fillRect(px+Math.round(T*0.25), py+Math.round(T*0.6), Math.round(T*0.5), 2);
+      }
     } else {
       ctx.fillStyle=vis?'#1e1c2a':'#14131d';
       ctx.fillRect(px,py,T,T);

@@ -41,12 +41,6 @@ html,body { width:100%; height:100%; overflow:hidden; background:#0b0b12;
   font-family:inherit; font-size:13px; cursor:pointer; transition:border-color .15s;
 }
 #saveBtn:hover { border-color:#64b5f6; }
-#teamBtn {
-  display:block; width:100%; margin-top:6px; padding:7px 10px;
-  background:#241d33; color:#e8e0c8; border:2px solid #6b5b3e; border-radius:6px;
-  font-family:inherit; font-size:13px; cursor:pointer; transition:border-color .15s;
-}
-#teamBtn:hover { border-color:#ffd54f; }
 #laboBtn {
   display:block; width:100%; margin-top:6px; padding:7px 10px;
   background:#241d33; color:#e8e0c8; border:2px solid #6b5b3e; border-radius:6px;

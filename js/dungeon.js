@@ -59,6 +59,69 @@ function genFloor(){
       grid[by][bx]=0; grid[by][bx+1]=0; grid[by+1][bx]=0; grid[by+1][bx+1]=0;
     }
   }
+  /* 🌊 LACS (Lot 27) : 2 à 4 étendues d'eau (tuiles = 2) POSÉES sur du sol
+     déjà creusé — elles ne font que recouvrir, la connexité du réseau de
+     couloirs est préservée. Elles sont placées AVANT le calcul des distances :
+     le portail et les monstres sont donc forcément sur la terre ferme, du
+     même côté que le départ. Héros, sbires et monstres terrestres ne peuvent
+     pas nager — seuls l'HYDRE, la SIRÈNE DES ABYSSES et le DRAGON traversent
+     l'eau (voir monCanEnter). La ligne de vue traverse l'eau (los ne bloque
+     que les murs) : on peut tirer par-dessus. */
+  const openTiles=[];
+  for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++) if(grid[yy][xx]===0) openTiles.push({x:xx,y:yy});
+  const farSeeds=openTiles.filter(c=>Math.max(Math.abs(c.x-25),Math.abs(c.y-25))>=8); // jamais sur le départ
+  const lakeCount=2+ri(0,2);
+  for(let k=0;k<lakeCount && farSeeds.length;k++){
+    const seed=farSeeds[rnd(farSeeds.length)];
+    const target=6+ri(0,10);              // 6 à 16 tuiles par lac
+    const blob=[seed], frontier=[seed];
+    while(blob.length<target && frontier.length){
+      const c=frontier.splice(rnd(frontier.length),1)[0];
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=c.x+dx, ny=c.y+dy;
+        if(nx<1||ny<1||nx>SIZE-2||ny>SIZE-2) continue;
+        if(grid[ny][nx]!==0) continue;
+        if(blob.some(b=>b.x===nx&&b.y===ny)) continue;
+        if(Math.random()<0.72){ const t={x:nx,y:ny}; blob.push(t); frontier.push(t); }   // berges irrégulières
+      }
+    }
+    blob.forEach(c=>grid[c.y][c.x]=2);
+  }
+  /* CONNEXITÉ : un lac peut sceller une poche de couloirs. BFS depuis le
+     départ : toute case de sol devenue INATTEIGNABLE est absorbée par l'eau
+     (elle rejoint visuellement le lac qui l'a enfermée) — au final, 100 %
+     du sol est connexe au départ. */
+  {
+    const dk=Array.from({length:SIZE},()=>Array(SIZE).fill(-1));
+    dk[25][25]=0; const qq=[{x:25,y:25}];
+    while(qq.length){
+      const c=qq.shift();
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=c.x+dx, ny=c.y+dy;
+        if(nx>=0&&ny>=0&&nx<SIZE&&ny<SIZE&&grid[ny][nx]===0&&dk[ny][nx]<0){
+          dk[ny][nx]=dk[c.y][c.x]+1; qq.push({x:nx,y:ny});
+        }
+      }
+    }
+    for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+      if(grid[yy][xx]===0 && dk[yy][xx]<0) grid[yy][xx]=2;
+    }
+  }
+  /* GARANTIE 2×2 (2e passe) : un lac peut laisser une lamelle de sol d'1 tuile
+     entre deux berges — on rouvre les murs voisins pour que chaque case
+     praticable (bords compris) reste dans un carré 2×2 ouvert (sprites héros
+     1×2). L'eau n'est jamais touchée. */
+  for(let yy=1;yy<SIZE-1;yy++)for(let xx=1;xx<SIZE-1;xx++){
+    if(grid[yy][xx]!==0) continue;
+    const ok2=(grid[yy][xx+1]===0&&grid[yy+1][xx]===0&&grid[yy+1][xx+1]===0)
+            ||(grid[yy][xx-1]===0&&grid[yy+1][xx]===0&&grid[yy+1][xx-1]===0)
+            ||(grid[yy-1][xx]===0&&grid[yy][xx+1]===0&&grid[yy-1][xx+1]===0)
+            ||(grid[yy-1][xx]===0&&grid[yy][xx-1]===0&&grid[yy-1][xx-1]===0);
+    if(!ok2){
+      const bx=Math.min(xx,SIZE-3), by=Math.min(yy,SIZE-3);
+      grid[by][bx]=0; grid[by][bx+1]=0; grid[by+1][bx]=0; grid[by+1][bx+1]=0;
+    }
+  }
   const start={x:25,y:25};
   // BFS distances depuis le départ (sur la carte finale)
   const dist=Array.from({length:SIZE},()=>Array(SIZE).fill(-1));

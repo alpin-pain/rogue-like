@@ -69,8 +69,10 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
   personnage de départ**) propose de vous rejoindre — 3 niveaux de retard, avec arme et compétences.
   Plus de recrue possible si l'équipe est complète ou si toutes les classes sont déjà présentes.
 - **Changement de héros instantané** : cliquez sur les **icônes d'équipe** affichées sous les
-  boutons du Labo (ou onglet 👥 Équipe, touche **T**). Le héros actif se déplace, combat et gagne
-  les XP ; chacun garde son niveau, ses XP, ses compétences, son arme et ses artéfacts.
+  boutons du Labo (ou onglet 👥 Équipe, touche **T**). Le héros actif se déplace et combat ;
+  **tous les héros vivants gagnent l'XP** de chaque monstre vaincu (les réservistes montent en
+  stats automatiquement, le héros actif choisit sa récompense) ; chacun garde son niveau, ses XP,
+  ses compétences, son arme et ses artéfacts.
   **Les buffs suivent le flambeau** : Rage, Bouclier, Esquive et Portée de l'ancien meneur se
   transmettent au nouveau (durée la plus longue gardée). Les malus (poison, brûlure…) restent sur leur
   victime — et **s'appliquent même en réserve** à chaque tour. Vous pouvez aussi **renvoyer** un héros.
@@ -87,7 +89,9 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
   propre bouclier s'applique. La protection s'affiche dans le panneau des buffs et prend fin
   s'il tombe.
 - **⚔ Compétences de dégât = mini-zone** : une compétence de dégât (hors longue portée) frappe
-  **jusqu'à 2 ennemis** d'un coup ; les compétences de zone en touchent **jusqu'à 4**.
+  **jusqu'à 2 ennemis** d'un coup ; les **attaques de zone** (Écho des Esprits, Volée, Onde de
+  Choc, Météore, Rafale Tranchante…) en touchent **jusqu'à 4** avec **+50 % de dégâts** — et une
+  zone lancée **sans cible à portée est refusée** (aucun mana gaspillé).
 - **💀 Défaite collective** : quand le héros actif tombe, le premier héros encore debout **prend
   automatiquement la tête** — la partie ne s'achève que si **toute l'équipe** est morte. Les
   héros tombés restent dans l'équipe (icône grisée 💀, impossibles à activer) en attendant
@@ -134,6 +138,9 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 - Dans le labo, **cliquez sur une arme ou un artefact** (sac ou équipé) pour ouvrir son **menu** :
   stats, **rang/niveau étoilé (1-8)**, spécialité (armes) ou effet détaillé (artefacts), et les
   boutons **Équiper / Fusionner / Retirer** selon le cas.
+- 🔷 **Qui porte quoi ?** Le labo affiche une section d'artefacts **par héros de l'équipe** :
+  à côté de chaque artéfact, vous voyez **sur qui il est équipé** (lecture seule pour les
+  réservistes — activez-les via 👥/T pour échanger).
 - **Bouton « ⚗ TOUT FUSIONNER »** : en un clic, il fusionne en cascade **tous les doublons du sac**
   (armes et artefacts) jusqu'au rang/niveau maximum — ex. 4 lames rang 1 → 1 lame rang 3.
   Il n'apparaît que s'il y a au moins une fusion possible, et affiche le compte.
@@ -175,8 +182,9 @@ Roi Démon** peut **engourdir toute l'équipe** (chacun n'agit qu'un tour sur de
 Démons maudissent. Le labo (P), l'Élixir Purifiant et les sorts de purification lèvent ces effets.
 
 ## Progression
-- Chaque monstre tué donne de l'**XP** (montée en niveau volontairement lente : la difficulté
-  vient du donjon, pas du grinding).
+- - Chaque monstre tué donne de l'**XP** — **à toute l'équipe** : chaque héros vivant gagne l'XP
+  complète, même les réservistes qui n'ont pas porté le coup (montée de niveau volontairement
+  lente : la difficulté vient du donjon, pas du grinding).
 - À chaque niveau : **+PV max et +mana max automatiques**, plus un choix : **apprendre une nouvelle compétence** de votre classe (ou de votre évolution) ou **améliorer une compétence existante (+25 % dégâts, max 5 rangs)**.
 - À la fin de chaque étage (portail violet 🌀), vous obtenez une **arme adaptée à votre classe**
   avec sa spécialité — dosée pour ne jamais one-shot un monstre. Elle va au **sac** : équipez-la
@@ -228,7 +236,9 @@ trouve dessous, pour ne rien perdre de vue.
 | 150 | 🌌 **Le Dieu du Chaos** — toutes capacités, portée 5, invoque des démons |
 
 S'y ajoutent des monstres présents sur une **tranche d'étages** — ils apportent les natures
-**eau, air et lumière** (chaque élément a désormais une proie) et de nouvelles tactiques :
+**eau, air et lumière** (chaque élément a désormais une proie) et de nouvelles tactiques
+(**attaque réduite de moitié** par rapport à leur introduction : ils gagnent en tactique ce
+qu'ils ont perdu en brutalité) :
 
 | Étages | Monstre | Nature | Capacité — comment y répondre |
 |---|---|---|---|
@@ -236,10 +246,10 @@ S'y ajoutent des monstres présents sur une **tranche d'étages** — ils apport
 | 12–60 | 🔥 Diablotin incendiaire | feu | **explose** à sa mort : dégâts de feu + brûlure à 1 case — tuez-le à distance |
 | 18–60 | 🦅 Harpie | air | **recule** quand on l'approche et tire de loin — acculez-la |
 | 30–90 | 🗿 Golem de pierre | terre | **peau de pierre** (−50 % aux dégâts normaux), lent, coup qui étourdit — sorts élémentaires |
-| 45–120 | 🧜 Sirène des abysses | eau | **chant** : vous attire de 2 cases vers elle (jamais à travers un mur) |
+| 45–120 | 🧜 Sirène des abysses | eau | **chant** : vous attire de 2 cases vers elle (jamais à travers un mur) ; **nage dans les lacs** (sans chanter ni tirer pendant qu'elle nage) |
 | 60–120 | 👻 Spectre | esprit | **siphon d'âme** : −20 mana partagé ; esquive 25 % des coups normaux |
 | 90–143 | 😇 Séraphin déchu | lumière | **soigne** les monstres proches (10 % PV, tous les 5 tours) — à tuer en priorité |
-| 120–149 | 🐍 Hydre | eau | **deux attaques** par tour, régénère 3 %/tour **sauf si elle brûle** |
+| 120–149 | 🐍 Hydre | eau | **deux attaques** par tour, régénère 3 %/tour **sauf si elle brûle** ; **nage dans les lacs** |
 
 Tous les **10 étages** (10, 20, … 140), un boss **🔮 Fragment du Dieu du Chaos n°X** apparaît au milieu
 de la horde : portail ouvert uniquement après l'élimination complète de l'étage. Les **3 premiers
@@ -277,6 +287,13 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
 - Les monstres à distance ont une portée de **3 cases** (le Dieu du Chaos : 5).
 - Les monstres vous repèrent à **16 cases** en ligne de vue et vous pourchassent — mais ils ne
   peuvent **jamais traverser les murs** : un mur reste un abri sûr.
+- **🌊 Lacs** : chaque étage contient **2 à 4 lacs** (eaux bleues animées). **Personne ne peut
+  nager** — ni les héros, ni les sbires, ni les monstres terrestres — à l'exception de l'**Hydre**,
+  de la **Sirène des abysses** et du **Dragon** : eux traversent l'eau pour vous surprendre.
+  Un monstre **en train de nager ne peut ni tirer ni chanter** (il doit approcher au contact),
+  et la **ligne de vue passe au-dessus de l'eau** : on peut tirer par-dessus un lac. Les lacs
+  ne coupent jamais l'étage en deux (les poches isolées sont absorbées par l'eau) et le portail
+  reste toujours sur la terre ferme.
 
 ## 🛠 Développement
 Aucun build : `index.html` inclut directement les fichiers du projet.

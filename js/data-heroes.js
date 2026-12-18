@@ -61,7 +61,7 @@ const SKILLS = {
   mage: [
     {id:'m1', name:'Boule de Feu',        type:'feu',     mana:8,  range:4, dmg:15, effect:'damage',     desc:'Projette une sphère ardente.'},
     {id:'m2', name:'Jet d\'Eau',          type:'eau',     mana:10, range:5, dmg:16, effect:'slow',      desc:'Longue portée : gèle partiellement la cible (lenteur 2t).'},
-    {id:'m3', name:'Rafale Tranchante',   type:'air',     mana:12, range:3, dmg:13, effect:'splash2',   desc:'Frappe les 2 ennemis les plus proches.'},
+    {id:'m3', name:'Rafale Tranchante',   type:'air',     mana:12, range:3, dmg:13, effect:'splash2',   desc:'Frappe les 4 ennemis les plus proches (+50 % dégâts).'},
     {id:'m4', name:'Prison de Terre',     type:'terre',   mana:13, range:3, dmg:12, effect:'root',      desc:'Immobilise la cible 2t.'},
     {id:'m5', name:'Siphon d\'Âme',       type:'noire',   mana:16, range:3, dmg:22, effect:'drain',     desc:'Vole 50% des dégâts en PV.'},
     {id:'m6', name:'Lumière Sacrée',      type:'lumiere', mana:12, range:5, dmg:15, effect:'holy',      desc:'Longue portée. x2 contre les morts-vivants.'},
@@ -127,7 +127,7 @@ const EVOLUTIONS = {
       skills:[
         {id:'mf1', name:'Fournaise',           type:'feu',     mana:22, range:3, dmg:20, effect:'aoe',     desc:'Fournaise en zone.'},
         {id:'mf2', name:'Trait Incandescent',  type:'feu',     mana:12, range:4, dmg:22, effect:'burn',    desc:'Enflamme la cible (3t).'},
-        {id:'mf3', name:'Immolation',          type:'feu',     mana:16, range:3, dmg:16, effect:'splash2', desc:'Frappe les 2 ennemis les plus proches.'}]},
+        {id:'mf3', name:'Immolation',          type:'feu',     mana:16, range:3, dmg:16, effect:'splash2', desc:'Frappe les 4 ennemis les plus proches (+50 % dégâts).'}]},
     {id:'mvent',    name:'Mage de Vent',       emoji:'🌪️', bhp:0,  bmp:10, batk:0, desc:'Tempête et foudre.',
       skills:[
         {id:'mv1', name:'Cyclone',             type:'air',     mana:20, range:3, dmg:17, effect:'aoe',     desc:'Cyclone en zone.'},
@@ -201,7 +201,7 @@ const EVOLUTIONS = {
       skills:[
         {id:'ev1', name:'Tornade de Lames',    type:'air',     mana:18, range:1, dmg:11, effect:'multi3',  desc:'Trois frappes en tourbillon.'},
         {id:'ev2', name:'Foulée du Vent',      type:'air',     mana:10, range:2, dmg:14, effect:'dodge',   desc:'Frappe et esquive le prochain coup.'},
-        {id:'ev3', name:'Coupe-Cyclone',       type:'air',     mana:16, range:3, dmg:15, effect:'splash2', desc:'Longue portée (3). Frappe les 2 ennemis les plus proches.'}]},
+        {id:'ev3', name:'Coupe-Cyclone',       type:'air',     mana:16, range:3, dmg:15, effect:'splash2', desc:'Longue portée (3). Frappe les 4 ennemis les plus proches (+50 % dégâts).'}]},
     {id:'elum',     name:'Épeiste de Lumière', emoji:'✨', bhp:10, bmp:8,  batk:0, desc:'Lame du pèlerin.',
       skills:[
         {id:'el1', name:'Frappe Radieuse',     type:'lumiere', mana:14, range:1, dmg:19, effect:'holy',    desc:'x2 contre les morts-vivants.'},
@@ -228,7 +228,7 @@ const EVOLUTIONS = {
       skills:[
         {id:'af1', name:'Flèche Enflammée',    type:'feu',     mana:12, range:4, dmg:19, effect:'burn',    desc:'Enflamme la cible (3t).'},
         {id:'af2', name:'Pluie de Feu',        type:'feu',     mana:20, range:3, dmg:16, effect:'aoe',     desc:'Pluie de feu en zone.'},
-        {id:'af3', name:'Boutefeu',            type:'feu',     mana:16, range:4, dmg:14, effect:'splash2', desc:'Frappe les 2 ennemis les plus proches.'}]},
+        {id:'af3', name:'Boutefeu',            type:'feu',     mana:16, range:4, dmg:14, effect:'splash2', desc:'Frappe les 4 ennemis les plus proches (+50 % dégâts).'}]},
     {id:'aeau',     name:'Archer d\'Eau',      emoji:'💧', bhp:10, bmp:10, batk:0, desc:'Flèches de glace.',
       skills:[
         {id:'aa1', name:'Flèche de Glace',     type:'eau',     mana:12, range:4, dmg:17, effect:'slow',    desc:'Lenteur 2t.'},

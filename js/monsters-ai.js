@@ -52,6 +52,17 @@ function actMinion(mi){
 function isWalkable(x,y){
   return x>=0&&y>=0&&x<SIZE&&y<SIZE&&G.map[y][x]===0&&!monsterAt(x,y)&&!minionAt(x,y)&&!(G.player.x===x&&G.player.y===y);
 }
+/* 🌊 LACS (Lot 27) : seuls l'HYDRE, la SIRÈNE DES ABYSSES et le DRAGON savent
+   nager — ils traversent les tuiles d'eau (2), tous les autres monstres, les
+   sbires et le héros contournent. La case d'eau reste « occupable » par un
+   nageur uniquement (pas de monstre terrestre dessus). */
+const LAKE_SWIMMERS=new Set(['hydre','sirene','dragon']);
+function monCanEnter(m,x,y){
+  if(x<0||y<0||x>=SIZE||y>=SIZE) return false;
+  if(G.map[y][x]===2)
+    return LAKE_SWIMMERS.has(m.type)&&!monsterAt(x,y)&&!minionAt(x,y)&&!(G.player.x===x&&G.player.y===y);
+  return isWalkable(x,y);
+}
 function hurtPlayer(amount, type, srcName){
   let p=G.player;
   /* 🛡 GARDIEN DU BASTION : pendant 3 tours après le sien, le tank encaisse
@@ -115,7 +126,7 @@ function stepToward(m, tx, ty){
     /* anti coupe de coin : un pas diagonal exige les deux cases orthogonales
        adjacentes libres — les monstres ne traversent plus les murs */
     if(dx!==0 && dy!==0 && (G.map[m.y][m.x+dx]===1 || G.map[m.y+dy][m.x]===1)) continue;
-    if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
+    if(monCanEnter(m,m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
   }
   return false;
 }
@@ -129,7 +140,7 @@ function stepAway(m, tx, ty){
     .sort((a,b)=>b.d-a.d);
   for(const {v:[dx,dy]} of dirs){
     if(dx!==0 && dy!==0 && (G.map[m.y][m.x+dx]===1 || G.map[m.y+dy][m.x]===1)) continue;
-    if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
+    if(monCanEnter(m,m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
   }
   return false;
 }
@@ -177,7 +188,12 @@ function monsterAct(m){
   if(d<=AGGRO_R && los(m.x,m.y,p.x,p.y)) m.active=true;
   if(!m.active){ if(rnd(10)===0) stepToward(m, ri(1,48), ri(1,48)); return; }
 
-  const canShoot = m.def.ranged && d<=m.range && los(m.x,m.y,p.x,p.y);
+  /* 🌊 Lot 27 : un monstre qui NAGE (dans un lac) ne peut ni tirer ni chanter —
+     submergé, il doit approcher au contact. Sinon un dragon posté au milieu
+     d'un lac serait intouchable pour un héros de courte portée (échange
+     impossible en boucle). L'hydre, pure mêlée, nage sans restriction. */
+  const inWater = G.map[m.y][m.x]===2;
+  const canShoot = !inWater && m.def.ranged && d<=m.range && los(m.x,m.y,p.x,p.y);
 
   /* --- capacité spéciale par type --- */
   switch(m.type){
@@ -312,7 +328,7 @@ function monsterAct(m){
       }
       break;
     case 'sirene':                       // chant : attire le héros (casse le jeu à distance)
-      if(m.cd%5===0 && d>=3 && d<=6 && los(m.x,m.y,p.x,p.y)){
+      if(!inWater && m.cd%5===0 && d>=3 && d<=6 && los(m.x,m.y,p.x,p.y)){
         const n=pullPlayer(m,2);
         if(n>0){
           log(`🧜 Chant de la Sirène : vous êtes attiré de ${n} case${n>1?'s':''} vers elle !`,'#4fc3f7');

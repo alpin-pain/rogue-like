@@ -184,6 +184,9 @@ function execPendingMove(){
   if(nx<0||ny<0||nx>=SIZE||ny>=SIZE || G.map[ny][nx]===1){
     log('⏩ Avance différée bloquée : mur ou bord de l\'étage.','#8d8d99'); return 'ok';
   }
+  if(G.map[ny][nx]===2){   // 🌊 lac : aucun héros ne nage
+    log('⏩ Avance différée bloquée : un lac barre la route.','#8d8d99'); return 'ok';
+  }
   const m=monsterAt(nx,ny);
   if(m){ log(`⏩ Avance différée bloquée : ${m.emoji} ${m.name} occupe la case.`,'#8d8d99'); return 'ok'; }
   /* 🥾 surcoût de déplacement combiné : se déplacer ET lancer un sort dans le même
@@ -223,6 +226,10 @@ function tryMove(dx,dy){
   const m=monsterAt(nx,ny);
   if(m){ playerMelee(m); endTurn(); return; }
   if(G.map[ny][nx]===1){ return; } // mur : ne consomme pas de tour
+  if(G.map[ny][nx]===2){           // 🌊 lac : aucun héros ne sait nager (Lot 27)
+    log('🌊 Le lac est infranchissable — seuls les monstres aquatiques (hydre, sirène, dragon) nagent.', '#8d8d99');
+    return;
+  }
   p.x=nx; p.y=ny;
   if(p.x===G.exit.x && p.y===G.exit.y){
     if(G.exitLocked){

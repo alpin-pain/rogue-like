@@ -28,7 +28,9 @@
   <canvas id="game">
   <div id="hud">        : hudName, floorLine, monsterTxt, hudLvl, hudXpTxt, xpFill,
                           hpTxt/hpFill/hpBarTxt, mpTxt/mpFill/mpBarTxt, weaponLine,
-                          saveBtn (💾), teamBtn (👥), laboBtn (🧪), teamLine
+                          saveBtn (💾), laboBtn (🧪), teamLine
+                          (Lot 27 : le bouton teamBtn 👥 a été retiré du HUD —
+                          la fenêtre reste accessible via la touche T et les icônes d'équipe)
   <div id="skillbar">   : une div .slot par compétence du héros actif
   <div id="log">        : journal de combat REPLIABLE (bouton 📜 + panneau #logBody, 30 lignes max)
   <div id="help">       : aide bas-droite REPLIABLE (bouton ❓ Aide + panneau #helpBody)
@@ -73,7 +75,7 @@
  20. KEYMAP + keydown
  21. startGame
  22. Wrapper showModal (crochet G.afterModal + relance de la file) + câblage boutons
-     (saveBtn, teamBtn, laboBtn, loadFile) + requestAnimationFrame(draw) + showClassSelect()
+     (saveBtn, laboBtn, loadFile — Lot 27 : teamBtn retiré) + requestAnimationFrame(draw) + showClassSelect()
 ```
 
 ## 3. État global `G` (schéma exact)
@@ -188,7 +190,10 @@ a7 Tir Mortel (noire, 18, 4, 22, execute).
 
 Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés par distance,
 **ciblage automatique du plus proche**. Effets nécessitant une cible :
-`damage, slow, root, drain, holy, burn, execute, multi2, multi3, dodge, splash2, pierce, stun`.
+`damage, slow, root, drain, holy, burn, execute, multi2, multi3, dodge, splash2, pierce, stun, aoe`
+(**Lot 27** : `aoe` rejoint la liste — une zone lancée sans cible à portée est refusée,
+aucun mana n'est gaspillé ; `multi3` respecte désormais la portée `range` de sa compétence
+au lieu d'une portée 1 codée en dur).
 
 | effet | comportement exact |
 |---|---|
@@ -203,8 +208,8 @@ Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés 
 | multi2 | 2 frappes sur la même cible (si elle survit) |
 | multi3 | 3 frappes sur les ennemis ≤ portée, la plus proche d'abord, arrêt si plus de cible |
 | dodge | dégâts + `statuses.dodge=1` (esquive le prochain coup reçu) |
-| splash2 | frappe les 2 ennemis les plus proches à portée |
-| aoe | attaque de zone : frappe les **4 ennemis les plus proches** à ≤ portée (portée = `range` de la compétence) |
+| splash2 | attaque de zone : frappe les **4 ennemis les plus proches** à portée (**+50 % de dégâts**) |
+| aoe | attaque de zone : frappe les **4 ennemis les plus proches** à ≤ portée (portée = `range` de la compétence, **+50 % de dégâts**) |
 | pierce | dégâts en **ignorant la table d'efficacité** |
 | heal | soigne `dmg` % des PV max du lanceur |
 | shield | `statuses.def` (−50 % subis ; **tank : −60 %, 6t**) |
@@ -218,7 +223,7 @@ Ciblage : `visibleEnemiesInRange(range)` = monstres visibles (fog + LOS) triés 
 `skillSpec(sk)` dérive l'étiquette, dans cet ordre de priorité :
 1. `(range||1) >= baseRange(joueur actif)` → `🏹 Longue portée (max N cases)`
 2. execute → `💥 Dégâts lourds (x2 si cible affaiblie)`
-3. damage (sous la portée max) → `⚔ Frappe jusqu'à 2 ennemis proches` ; aoe → `⚔ Attaque de zone : 4 cibles max` ; splash2/multi3 → `⚔ Attaque de zone`
+3. damage (sous la portée max) → `⚔ Frappe jusqu'à 2 ennemis proches` ; aoe/splash2 → `⚔ Attaque de zone : 4 cibles max` ; multi3 → `⚔ Attaque de zone`
 4. slow/root/stun/burn → `🕸 Effet de statut`
 5. shield/rage/heal/cleanse/mana/dodge → `💫 Buff / soin du héros`
 6. drain → `🩸 Vol de vie` ; 7. pierce → `🎯 Perforante` ; 8. multi2 → `⚔ Frappe multiple` ;
@@ -345,14 +350,17 @@ purgé par la résurrection.
 | roidemon | Roi Démon | 👑 | 140 | 20 | 110 | noire | oui | oui (noire) | soin 5 % PV max tous les 6 coups ; nova à distance ; **25 % engourdit TOUTE l'équipe 2t (actif + réservistes, KO épargnés)** |
 | fragment | Fragment du Chaos | 🔮 | 130 | 12 | 220 | noire | oui | oui (noire) | régén 2 % tous les 6 coups ; éclat à distance ×1,1 |
 | chaosgod | Dieu du Chaos | 🌌 | 380 | 13 | 9999 | esprit | oui | oui (noire) | voir §9.3 |
-| gelee | Gelée des marais | 🫧 | 26 | 4 | 14 | eau | oui | non | **division** à la mort (`onMonsterDeath`) : 2 petites gelées sur cases libres adjacentes, PV = 40 % (`GELEE_SPLIT_HP`), `split:true` (pas de seconde division, XP ×0,4) ; poussées avant le contrôle « étage nettoyé » |
-| diablotin | Diablotin incendiaire | 🔥 | 22 | 5 | 16 | feu | oui | non | **explosion** à la mort : si le héros actif est à ≤ 1 case, att ×1,5 feu + brûlure 2t |
-| harpie | Harpie | 🦅 | 30 | 6 | 20 | air | oui | oui (air) | **harcèlement** : à 2 cases (ou 60 % au contact) recule (`stepAway`) puis tire ×0,7 si possible |
-| golem | Golem de pierre | 🗿 | 95 | 8 | 34 | terre | oui | non | **peau de pierre** : dégâts `normal` ×0,5 ; n'agit qu'aux tours impairs ; tous les 3 coups massue ×1,3 + 35 % étourdit 1t |
-| sirene | Sirène des abysses | 🧜 | 50 | 9 | 38 | eau | oui | oui (eau) | **chant** tous les 5 coups, héros à 3-6 cases en vue : l'attire de ≤ 2 cases (`pullPlayer`, ni mur ni case occupée, anti coupe de coin) |
-| spectre | Spectre | 👻 | 40 | 10 | 40 | esprit | oui | oui (esprit) | **siphon d'âme** tous les 4 coups (portée +1, en vue) : −20 mana partagé ; esquive 25 % des dégâts `normal` |
-| seraphin | Séraphin déchu | 😇 | 85 | 13 | 60 | lumiere | oui | oui (lumière) | tous les 5 coups : soigne de 10 % PV max les monstres blessés à ≤ 4 cases (lui compris) |
-| hydre | Hydre | 🐍 | 160 | 15 | 100 | eau | oui | non | régén 3 %/tour **sauf si `burn`** ; au contact : 2ᵉ morsure ×0,8 |
+| gelee | Gelée des marais | 🫧 | 26 | 2 | 14 | eau | oui | non | **division** à la mort (`onMonsterDeath`) : 2 petites gelées sur cases libres adjacentes, PV = 40 % (`GELEE_SPLIT_HP`), `split:true` (pas de seconde division, XP ×0,4) ; poussées avant le contrôle « étage nettoyé » |
+| diablotin | Diablotin incendiaire | 🔥 | 22 | 3 | 16 | feu | oui | non | **explosion** à la mort : si le héros actif est à ≤ 1 case, att ×1,5 feu + brûlure 2t |
+| harpie | Harpie | 🦅 | 30 | 3 | 20 | air | oui | oui (air) | **harcèlement** : à 2 cases (ou 60 % au contact) recule (`stepAway`) puis tire ×0,7 si possible |
+| golem | Golem de pierre | 🗿 | 95 | 4 | 34 | terre | oui | non | **peau de pierre** : dégâts `normal` ×0,5 ; n'agit qu'aux tours impairs ; tous les 3 coups massue ×1,3 + 35 % étourdit 1t |
+| sirene | Sirène des abysses | 🧜 | 50 | 5 | 38 | eau | oui | oui (eau) | **chant** tous les 5 coups, héros à 3-6 cases en vue : l'attire de ≤ 2 cases (`pullPlayer`, ni mur ni case occupée, anti coupe de coin) ; **nage dans les lacs** (sans chanter ni tirer en nageant) |
+| spectre | Spectre | 👻 | 40 | 5 | 40 | esprit | oui | oui (esprit) | **siphon d'âme** tous les 4 coups (portée +1, en vue) : −20 mana partagé ; esquive 25 % des dégâts `normal` |
+| seraphin | Séraphin déchu | 😇 | 85 | 7 | 60 | lumiere | oui | oui (lumière) | tous les 5 coups : soigne de 10 % PV max les monstres blessés à ≤ 4 cases (lui compris) |
+| hydre | Hydre | 🐍 | 160 | 8 | 100 | eau | oui | non | régén 3 %/tour **sauf si `burn`** ; au contact : 2ᵉ morsure ×0,8 ; **nage dans les lacs** |
+
+(Lot 27 : l'**attaque** de ces 8 monstres est réduite **de moitié** par rapport à leur
+introduction — ils gagnent en tactique ce qu'ils ont perdu en brutalité ; les PV sont inchangés.)
 
 Champs propres aux monstres du lot 22 : `atype` (type des coups au corps à corps, lu par
 `meleeType` ; sinon règle historique : dragon feu, nature noire hors chevalier → noire, sinon
@@ -409,6 +417,24 @@ Grille 50×50 remplie de murs (1). Quatre passes (connexité garantie : on ne fa
 4. **Garantie 2×2** : l'érosion peut laisser des lamelles d'1 tuile — toute case praticable
    doit faire partie d'un **carré 2×2 ouvert** (sprites héros 1×2, gros monstres) ; sinon le
    carré 2×2 qui la contient est ouvert de force (bornes [1,48] respectées).
+5. **🌊 Lacs (Lot 27)** : **2 à 4 lacs** de 6-16 tuiles (valeur de tuile **2**) posés sur du sol
+   déjà creusé, à ≥ 8 cases du départ (croissance par frontière aléatoire, berges irrégulières —
+   72 % d'expansion par voisin). Puis :
+   - **réparation de connexité** : BFS depuis le départ ; toute case de sol devenue
+     **inatteignable** est **absorbée par l'eau** (valeur 2) → 100 % du sol final est connexe
+     au départ, et le portail (choisi après, parmi les cases `dist ≥ 18`) est forcément sur
+     la terre ferme ;
+   - **2ᵉ passe de garantie 2×2** étendue aux bords [1,48] (un lac peut laisser une lamelle
+     de sol entre deux berges ; on ne fait que rouvrir des murs, l'eau n'est jamais touchée).
+   - **Règles des lacs** : infranchissables pour les héros (`tryMove`/avance différée : bloqué,
+     message, aucun tour consommé), les sbires et les monstres terrestres (`monCanEnter`) ;
+   **l'Hydre, la Sirène des abysses et le Dragon nagent** (`LAKE_SWIMMERS`) — mais **en nageant
+   un monstre ne peut ni tirer ni chanter** (`canShoot` / chant de sirène gated par `inWater`) :
+   il doit approcher au contact, sinon un nageur à distance posté au milieu d'un lac serait
+   intouchable pour un héros de courte portée. Le **chant de la sirène n'attire jamais le héros
+   dans l'eau** (`pullPlayer` passe par `isWalkable`, sol uniquement). La **LOS traverse l'eau**
+   (seuls les murs bloquent) : on peut tirer par-dessus. Rendu : tuiles bleues animées
+   (reflet sinusoïdal), assombries hors champ de vision.
 
 BFS des distances depuis le départ **sur la carte finale** ; **sortie aléatoire** : tirée parmi
 les cases praticables à **distance BFS ≥ 18** du départ (n'importe quelle direction — plus
@@ -468,7 +494,11 @@ scellé : message « Encore N monstres à vaincre ».
   **niveau = niveau actif − 3** (min 1), arme `genWeapon(étage, cls)`, compétences auto :
   `clamp(1 + floor((niveau−1)/3), 1, 7)` premières compétences de classe. Modale Recruter/Refuser.
   Toutes classes possédées ou équipe pleine → simple message.
-- **XP individuels** : `gainXp` n'agit que sur `G.player` (le héros actif).
+- **⭐ XP partagée (Lot 27)** : `gainXp` donne l'XP **complète à chaque héros VIVANT de
+  l'équipe** — même les réservistes qui n'ont pas porté le coup final. Le héros actif conserve
+  la modale de récompense (compétence/amélioration, `pendingLevels`) et son versement de mana ;
+  les réservistes appliquent automatiquement leurs gains (`maxhp/maxmp`, soin de montée) avec
+  un message récapitulatif. Les héros **KO ne gagnent rien** tant qu'ils ne sont pas ressuscités.
 - **💙 Mana partagé** : `G.mana`/`G.manaMax` forment un **réservoir unique pour l'équipe**.
   `manaMaxOf()` = somme des `maxmp` des membres (capacité) ; `syncMana()` la recalcule et
   plafonne le pool. Sources d'accroissement : niveaux (`maxmp += mpG` + versement de 50 %),
@@ -491,7 +521,8 @@ scellé : message « Encore N monstres à vaincre ».
   `dismissMember` du héros actif choisit le premier vivant (game over si aucun) ; `loadGame`
   fait de même si le héros actif sauvegardé est KO. L'onglet 👥 marque les KO « 💀 KO » sans
   bouton Activer.
-- **Onglet 👥 Équipe** (touche **T**, bouton HUD) : liste des membres (classe/voie, niveau,
+- **Onglet 👥 Équipe** (touche **T** ; Lot 27 : le bouton HUD a été retiré, la fenêtre reste
+  accessible via T et les icônes d'équipe sous le Labo) : liste des membres (classe/voie, niveau,
   PV/mana du **réservoir commun**, XP, arme, nb de compétences) ; boutons « ▶ Activer »
   (échange immédiat), « ❌ Renvoyer » (interdit si équipe réduite à 1 ; si l'actif est renvoyé,
   le membre 0 prend la tête), « 🌟 Utiliser l'évolution en attente », « ✔ Fermer ».
@@ -579,6 +610,10 @@ chaque artefact (sac ou équipé) est une **entrée cliquable** qui ouvre son **
 (`showArtifactMenu`) : niveau étoilé 1-8, effet détaillé, boutons « Équiper » (choix du héros,
 2 emplacements max) / « Fusionner 2× » (si 2 exemplaires identiques en sac) / « Retirer »
 (retour au sac).
+**🔷 Porteurs visibles (Lot 27)** : le labo affiche une **section d'artefacts par héros de
+l'équipe** (« Artéfacts de X (n/2) ») — à côté de chaque artefact de réserviste, une mention
+« équipé sur X » indique **qui le porte** (lecture seule ; pour échanger, activer le héros via
+👥/T ou passer par le sac).
 
 **Cumul du vol de vie** (dans `damageMonster`) : épeiste 10 % + coupe 12 %×lvl + arme vampirique 10 %.
 **Déclenchement** : le vol de vie ne s'applique **qu'à la mise à mort** du monstre (coup fatal uniquement,
@@ -889,7 +924,7 @@ sorts à portée ≥ 2, attaques à distance des monstres et attaque de base à 
 **slash** 🗡 triple arc orienté vers
 la cible + éclair blanc (corps à corps joueur et monstres, orange si arme Brûlante) ;
 **ring** 💫 double onde de choc qui s'étend (aoe : bolt vers chaque ennemi à portée, tous
-touchés ; splash2 : les 2 plus proches seulement ; sorts self : bouclier/rage/soin/mana/levée).
+touchés ; splash2 : les 4 plus proches seulement ; sorts self : bouclier/rage/soin/mana/levée).
 Les animations ne partent **que vers les cibles réellement touchées** (cible unique = un seul
 projectile sur `targets[0]`). textes flottants
 (dégâts, soins, événements, fondu). `requestAnimationFrame` en boucle. En fin de `draw` :
@@ -908,11 +943,20 @@ monstre visible, le portail exploré **ou le héros actif** est dessiné sous le
   au milieu de la horde, décroche vers un goulot d'étranglement quand il est encerclé,
   et dispose d'un mode chasse anti-blocage (60 tours sans dégât infligé → 15 tours
   d'engagement forcé). Référence d'équilibrage : les 4 classes atteignent
-  **l'étage 7-10** de façon reproductible — le mur des étages 6-30 (essaims de gelées
+  **l'étage 5-10** de façon reproductible — le mur des étages 6-30 (essaims de gelées
   à division, charges d'orcs avec étourdissement, cumul bande + fenêtres + 2ᵉ bande)
   est la difficulté dominante du jeu, pas une faiblesse du bot.
   `node test.js --debug` : suivi tour par tour, composition des étages, journal
   avant la mort et compteurs d'actions (cast/base/retreat/wait/engage).
+- **Lot 27 (équilibrage joueur)** : attaques de zone **4 cibles + 50 % de dégâts**
+  (et refusées sans cible à portée), **attaque des 8 monstres récents ÷ 2**,
+  **XP partagée** (toute l'équipe vivante gagne l'XP complète — les réservistes
+  montent en stats automatiquement), **lacs** (2-4 par étage, traversés uniquement
+  par hydre/sirène/dragon — qui ne peuvent **pas tirer en nageant**), porteur
+  d'artéfact visible dans le labo, bouton 👥 retiré du HUD (touche T conservée).
+  Après ces changements, le bot moyen-fort tient toujours l'étage 5-10 en
+  solo (les zones ×1,5 compensent l'adoucissement des monstres) — en équipe, il
+  descend plus profond grâce aux niveaux partagés des réservistes.
 
 - **Dieu du Chaos (étage 150) : 10/10 pour les 4 classes** (PV restants 88-100 %,
   34-57 tours). Fragment niv 100 : mage ~4-7/10, tank/épeiste 10/10.

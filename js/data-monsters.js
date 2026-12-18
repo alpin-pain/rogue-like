@@ -15,14 +15,14 @@ const MONSTERS = {
   /* ---- Lot 22 : natures jusque-là absentes (eau, air, lumière) et nouveaux
      comportements. `atype` = type des coups au corps à corps (sinon règle historique
      de monsterMeleeAttack) ; `floors` = [premier, dernier] étage d'apparition. ---- */
-  gelee:      {name:'Gelée des marais',    emoji:'🫧', hp:26,  atk:4,  xp:14,  nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[6,30],    ability:'Division à la mort (2 petites gelées)'},
-  diablotin:  {name:'Diablotin incendiaire',emoji:'🔥',hp:22,  atk:5,  xp:16,  nat:'feu',    melee:true,  ranged:false, atype:'feu',    floors:[12,60],   ability:'Explose à sa mort (feu + brûlure, 1 case)'},
-  harpie:     {name:'Harpie',              emoji:'🦅', hp:30,  atk:6,  xp:20,  nat:'air',    melee:true,  ranged:true, rtype:'air',    atype:'air',    floors:[18,60],   ability:'Harcèlement : recule et tire de loin'},
-  golem:      {name:'Golem de pierre',     emoji:'🗿', hp:95,  atk:8,  xp:34,  nat:'terre',  melee:true,  ranged:false, atype:'terre',  floors:[30,90],   ability:'Peau de pierre (-50% dégâts normaux), lent, coup étourdissant'},
-  sirene:     {name:'Sirène des abysses',  emoji:'🧜', hp:50,  atk:9,  xp:38,  nat:'eau',    melee:true,  ranged:true, rtype:'eau',    atype:'eau',    floors:[45,120],  ability:'Chant : attire le héros de 2 cases'},
-  spectre:    {name:'Spectre',             emoji:'👻', hp:40,  atk:10, xp:40,  nat:'esprit', melee:true,  ranged:true, rtype:'esprit', atype:'esprit', floors:[60,120],  ability:'Siphon d\'âme (-20 mana), esquive 25% des coups normaux'},
-  seraphin:   {name:'Séraphin déchu',      emoji:'😇', hp:85,  atk:13, xp:60,  nat:'lumiere',melee:true,  ranged:true, rtype:'lumiere',atype:'lumiere',floors:[90,143],  ability:'Soigne les monstres proches (10% PV)'},
-  hydre:      {name:'Hydre',               emoji:'🐍', hp:160, atk:15, xp:100, nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[120,149], ability:'Deux attaques par tour, régénère sauf si elle brûle'},
+  gelee:      {name:'Gelée des marais',    emoji:'🫧', hp:26,  atk:2,  xp:14,  nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[6,30],    ability:'Division à la mort (2 petites gelées)'},
+  diablotin:  {name:'Diablotin incendiaire',emoji:'🔥',hp:22,  atk:3,  xp:16,  nat:'feu',    melee:true,  ranged:false, atype:'feu',    floors:[12,60],   ability:'Explose à sa mort (feu + brûlure, 1 case)'},
+  harpie:     {name:'Harpie',              emoji:'🦅', hp:30,  atk:3,  xp:20,  nat:'air',    melee:true,  ranged:true, rtype:'air',    atype:'air',    floors:[18,60],   ability:'Harcèlement : recule et tire de loin'},
+  golem:      {name:'Golem de pierre',     emoji:'🗿', hp:95,  atk:4,  xp:34,  nat:'terre',  melee:true,  ranged:false, atype:'terre',  floors:[30,90],   ability:'Peau de pierre (-50% dégâts normaux), lent, coup étourdissant'},
+  sirene:     {name:'Sirène des abysses',  emoji:'🧜', hp:50,  atk:5,  xp:38,  nat:'eau',    melee:true,  ranged:true, rtype:'eau',    atype:'eau',    floors:[45,120],  ability:'Chant : attire le héros de 2 cases'},
+  spectre:    {name:'Spectre',             emoji:'👻', hp:40,  atk:5,  xp:40,  nat:'esprit', melee:true,  ranged:true, rtype:'esprit', atype:'esprit', floors:[60,120],  ability:'Siphon d\'âme (-20 mana), esquive 25% des coups normaux'},
+  seraphin:   {name:'Séraphin déchu',      emoji:'😇', hp:85,  atk:7,  xp:60,  nat:'lumiere',melee:true,  ranged:true, rtype:'lumiere',atype:'lumiere',floors:[90,143],  ability:'Soigne les monstres proches (10% PV)'},
+  hydre:      {name:'Hydre',               emoji:'🐍', hp:160, atk:8,  xp:100, nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[120,149], ability:'Deux attaques par tour, régénère sauf si elle brûle'},
 };
 /* petite gelée issue d'une division : mêmes données que la gelée, nom et taille propres */
 const GELEE_SPLIT_HP=0.4;

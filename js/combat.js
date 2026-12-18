@@ -293,7 +293,7 @@ function castSkill(i){
     return;
   }
   const d=sk.def, dmg=skillDmg(sk), targets=visibleEnemiesInRange(Math.max(1,d.range||1));
-  const needTarget=['damage','slow','root','drain','holy','burn','execute','multi2','multi3','dodge','splash2','pierce','stun'].includes(d.effect);
+  const needTarget=['damage','slow','root','drain','holy','burn','execute','multi2','multi3','dodge','splash2','pierce','stun','aoe'].includes(d.effect);
 
   if(needTarget && targets.length===0){
     log(`🎯 Aucun ennemi à portée pour ${d.name}.`, '#ef5350');
@@ -324,8 +324,12 @@ function castSkill(i){
      touchées par le switch ci-dessous (aucune animation sur un ennemi non ciblé) :
      - sorts self (bouclier, rage, soin, mana, purifie, levée) → onde ring sur le lanceur
      - zones aoe → bolt vers CHAQUE ennemi à portée + onde ring à l'impact (tous sont touchés)
-     - splash2 → bolt + ring sur les 2 plus proches uniquement (les seuls frappés)
+     - splash2 → bolt + ring sur les 4 plus proches uniquement (les seuls frappés)
      - cible unique → bolt si portée ≥ 2, slash au corps à corps, sur targets[0] SEULEMENT */
+  /* ⚔ LOT 27 : les attaques DE ZONE (aoe, splash2) frappent jusqu'à 4 ennemis
+     avec un bonus de dégâts de +50% — une zone lancée sans cible à portée est
+     refusée (besoin d'une cible), plus de mana gaspillé dans le vide */
+  const zoneDmg = Math.round(dmg * 1.5);
   {
     const ac=(TYPE_INFO[d.type]||TYPE_INFO.normal).color;
     if(d.effect==='shield'||d.effect==='rage'||d.effect==='cleanse'||d.effect==='mana')
@@ -340,7 +344,7 @@ function castSkill(i){
         addAnim({kind:'ring', x1:tg.x, y1:tg.y, color:ac});
       });
     else if(d.effect==='splash2')
-      targets.slice(0,2).forEach(tg=>{
+      targets.slice(0,4).forEach(tg=>{
         addAnim({kind:'bolt', x0:p.x, y0:p.y, x1:tg.x, y1:tg.y, color:ac});
         addAnim({kind:'ring', x1:tg.x, y1:tg.y, color:ac});
       });
@@ -368,10 +372,10 @@ function castSkill(i){
     case 'holy':   { const t=targets[0]; const mult=(t.def.nat==='noire')?2:1; damageMonster(t,dmg*mult,d.type); break; }
     case 'execute':{ const t=targets[0]; const done=damageMonster(t, t.hp<t.maxhp*0.3? dmg*2:dmg, d.type); healPlayer(Math.round(done*0.25)); break; }
     case 'multi2': damageMonster(targets[0],dmg,d.type); if(G.monsters.includes(targets[0])) damageMonster(targets[0],dmg,d.type); break;
-    case 'multi3': for(let k=0;k<3;k++){ const t=visibleEnemiesInRange(1)[0]; if(!t) break; damageMonster(t,dmg,d.type); } break;
+    case 'multi3': for(let k=0;k<3;k++){ const t=visibleEnemiesInRange(Math.max(1,d.range||1))[0]; if(!t) break; damageMonster(t,dmg,d.type); } break;
     case 'dodge':  damageMonster(targets[0],dmg,d.type); p.statuses.dodge=1; log('💨 Vous esquivez le prochain coup.'); screenFlash('blue'); break;
-    case 'splash2':{ const ts=targets.slice(0,2); ts.forEach(t=>damageMonster(t,dmg,d.type)); break; }
-    case 'aoe':    visibleEnemiesInRange(d.range||3).slice(0,4).forEach(t=>damageMonster(t,dmg,d.type)); break;  // ⚔ zone : 4 cibles max
+    case 'splash2':{ const ts=targets.slice(0,4); ts.forEach(t=>damageMonster(t,zoneDmg,d.type)); break; }
+    case 'aoe':    visibleEnemiesInRange(d.range||3).slice(0,4).forEach(t=>damageMonster(t,zoneDmg,d.type)); break;  // ⚔ zone : 4 cibles max, +50% dégâts
     case 'pierce': damageMonster(targets[0],dmg,d.type,true); break;
     case 'stun':   damageMonster(targets[0],dmg,d.type); targets[0].statuses.stun=1; floatText(targets[0].x,targets[0].y,'ÉTOURDI','#ffd54f'); break;
     case 'heal':   healPlayer(Math.round(p.maxhp*((d.dmg||22)/100))); break;

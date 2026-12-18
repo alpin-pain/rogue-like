@@ -39,7 +39,8 @@ showModal=function(html, buttons){
 
 /* ---------- sauvegarde : bouton en jeu + chargement via fichier ---------- */
 $('saveBtn').onclick=()=>{ saveToFile(); };
-$('teamBtn').onclick=()=>{ showTeamModal(); };
+/* 👥 Lot 27 : plus de bouton Équipe dans le HUD — la fenêtre reste accessible
+   via la touche T (et les icônes d'équipe sous le Labo) */
 $('laboBtn').onclick=()=>{ showLaboModal(); };
 cv.addEventListener('click', handleCanvasClick);   // attaque de base au clic gauche
 

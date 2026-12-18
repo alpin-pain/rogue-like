@@ -36,6 +36,18 @@ function showLaboModal(){
     buttons.push({cls:'itembtn', label:`▸ ${def.emoji} <b>${def.name}</b> ${lvlTag(L)}<span class="sub">${artifactEffect(def,L)} — cliquez pour le menu de l'artéfact</span>`,
       cb:()=>showArtifactMenu(a, true)});
   });
+  /* --- 🔷 Lot 27 : artéfacts des AUTRES héros — on voit SUR QUI c'est équipé.
+     Lecture seule (les menus ci-dessus opèrent sur le héros actif ou le sac) :
+     pour échanger, activez le héros (onglet 👥 / touche T) ou passez par le sac --- */
+  for(const h of G.team){
+    if(h===p) continue;
+    html+=`<h3>Artéfacts de ${h.emoji} ${h.name} (${h.artifacts.length}/${ARTIFACT_SLOTS})</h3>`;
+    if(!h.artifacts.length) html+=`<p style="color:#8d8d99"><i>Aucun artéfact équipé.</i></p>`;
+    h.artifacts.forEach(a=>{
+      const def=ARTIFACTS.find(x=>x.id===a.id), L=a.lvl||1;
+      html+=`<p style="color:#cfc7b0">▸ ${def.emoji} <b>${def.name}</b> ${lvlTag(L)} — <i>équipé sur ${h.emoji} ${h.name}</i><span class="sub">${artifactEffect(def,L)}</span></p>`;
+    });
+  }
   /* --- artéfacts du sac (menu par artéfact) --- */
   if(G.bag.artifacts.length){
     html+=`<h3>Artéfacts dans le sac (${G.bag.artifacts.length})</h3>`;
