@@ -901,6 +901,19 @@ monstre visible, le portail exploré **ou le héros actif** est dessiné sous le
 
 ## 25. Équilibrage vérifié (simulations, bot par classe)
 
+- **Le bot de simulation est un JOUEUR MOYEN-FORT** (`test.js`, `playBot`) : il kite
+  (recul au contact des monstres de mêlée — un monstre qui se déplace n'attaque pas),
+  choisit ses sorts par dégâts estimés (affinités élémentaires, zones × nombre de
+  cibles), soigne dès 55 %, laisse les monstres venir à portée plutôt que de courir
+  au milieu de la horde, décroche vers un goulot d'étranglement quand il est encerclé,
+  et dispose d'un mode chasse anti-blocage (60 tours sans dégât infligé → 15 tours
+  d'engagement forcé). Référence d'équilibrage : les 4 classes atteignent
+  **l'étage 7-10** de façon reproductible — le mur des étages 6-30 (essaims de gelées
+  à division, charges d'orcs avec étourdissement, cumul bande + fenêtres + 2ᵉ bande)
+  est la difficulté dominante du jeu, pas une faiblesse du bot.
+  `node test.js --debug` : suivi tour par tour, composition des étages, journal
+  avant la mort et compteurs d'actions (cast/base/retreat/wait/engage).
+
 - **Dieu du Chaos (étage 150) : 10/10 pour les 4 classes** (PV restants 88-100 %,
   34-57 tours). Fragment niv 100 : mage ~4-7/10, tank/épeiste 10/10.
   (Équilibrage à re-vérifier après les changements : 150 étages, monstres ×1,3 PV/atk.)

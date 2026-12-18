@@ -6,7 +6,9 @@
    loader.js) dans un DOM factice
    (Node + vm), puis :
      1. vérifie les mécaniques (tests unitaires, asserts) ;
-     2. simule des parties complètes avec un bot par classe (équilibre).
+     2. simule des parties complètes avec un bot par classe — JOUEUR MOYEN-FORT
+        (kite, sorts choisis par dégâts estimés, zones sur les essaims, potions
+        au bon moment, anti-blocage) — pour juger l'équilibre.
 
    Usage :
      node test.js            → tests unitaires + 1 simulation par classe
@@ -970,7 +972,28 @@ function turnTests() {
     ok(/^data:image\/(png|jpeg|webp|avif|gif);base64,/.test(T.SPRITE_DATA[f] || ''), `data URI valide pour « ${f} »`);
 }
 
-/* ---------- 5. Bot de simulation ---------- */
+/* ---------- 5. Bot de simulation : JOUEUR MOYEN-FORT ----------
+   Ce que le bot sait faire (dans l'ordre d'évaluation de chaque tour) :
+   - potions : urgence sous 50 % PV, top-up hors combat (65 %), mana si < 14 ;
+   - soin par compétence dès 55 % PV, Vague de Mana si le réservoir est à sec ;
+   - KITE : un héros à distance (portée ≥ 3) au contact d'un monstre de mêlée
+     RECULE avant d'attaquer (un monstre qui se déplace n'attaque pas) ; après
+     6 reculs consécutifs il assume un échange de coups ; encerclé (3 au
+     contact) ou blessé, il décroche en cherchant un goulot d'étranglement ;
+   - sorts : le plus dévastateur en dégâts ESTIMÉS (affinités élémentaires,
+     multi-cibles des zones × nombre d'ennemis, exécution sur cibles affaiblies) ;
+     pas de zone gaspillée sans cible, pas de sort si l'attaque de base achève,
+     Levée des Morts dès qu'un slot de sbire est libre ;
+   - cibles : le séraphin (soigneur) en priorité, le diablotin adjacent en
+     dernier (explosion) ; mêlée diagonale légale même sans ligne de vue ;
+   - approche : un héros à distance LAISSE VENIR les monstres (aggro 16 cases)
+     et les abat pendant leur approche au lieu de courir au milieu de la horde ;
+   - MODE CHASSE : si aucun monstre n'a pris de dégâts pendant 60 tours
+     (danse de coin de mur, kite stérile), 15 tours sans recul ni attente ;
+   - rotation d'équipe, repli si toute l'équipe est blessée, errance
+     anti-blocage résiduelle. `node test.js --debug` ajoute le suivi tour par
+     tour, la composition des étages et le journal avant la mort. */
+
 /* ferme automatiquement les modales en cliquant le bouton le plus utile */
 function autoModals() {
   let guard = 0;
@@ -1026,12 +1049,15 @@ function dumpDeathCause() {
   const lines = documentStub.getElementById('logBody')._children.map(c => c.textContent);
   console.log('    [dbg] ── journal avant la mort ──');
   lines.slice(-24).forEach(l => console.log('    [dbg] ' + l));
+  if (G.__botActs) console.log('    [dbg] actions depuis le début : ' + JSON.stringify(G.__botActs));
 }
 
 function playBot(clsId, maxFloor = 150, turnCap = 3000) {
   T.startGame(clsId);
   autoModals();
-  let floorStartTurn = 0, lastFloor = 0, stuck = 0;
+  let floorStartTurn = 0, lastFloor = 0, stuck = 0, kiteStuck = 0, sinceDmg = 0, hunt = 0;
+  const acts = { cast: 0, base: 0, retreat: 0, wait: 0, engage: 0, heal: 0, potion: 0 };
+  G.__botActs = acts;
   const p0 = G.player;
   while (true) {
     if (G.state === 'win') return { result: 'win', floor: G.floor, level: G.player.level, hp: Math.round(100 * G.player.hp / G.player.maxhp), team: G.team.length };
@@ -1065,20 +1091,22 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
     }
 
     const turnBefore = G.turn;
+    const monHp0 = G.monsters.reduce((s, m) => s + Math.max(0, m.hp), 0), monCount0 = G.monsters.length;
+    const aliveMons = () => G.monsters.filter(m => m.hp > 0);
+    const near = d => aliveMons().filter(m => T.cheb(m, p) <= d);
 
-    /* 0) potions : soin d'urgence (fabriquée si les ingrédients sont là) */
-    if (p.hp < p.maxhp * 0.45) {
+    /* 0) potions : urgence en combat, top-up hors combat (joueur moyen-fort) */
+    if (p.hp < p.maxhp * 0.5 || (near(8).length === 0 && p.hp < p.maxhp * 0.65)) {
       if ((G.potions.soin || 0) <= 0 && (G.bag.ing.herbe || 0) >= 2) T.craftPotion('soin');
-      if ((G.potions.soin || 0) > 0) T.usePotion('soin');
+      if ((G.potions.soin || 0) > 0) { T.usePotion('soin'); acts.potion++; }
     }
-    if (G.mana < 12 && G.monsters.some(m => m.hp > 0)) {
+    if (G.mana < 14 && near(12).length) {
       if ((G.potions.mana || 0) <= 0 && (G.bag.ing.larmeG || 0) >= 2) T.craftPotion('mana');
       if ((G.potions.mana || 0) > 0) T.usePotion('mana');
     }
 
-    /* 1) soin si gravement blessé (compétence heal) */
-    const lowHp = p.hp < p.maxhp * 0.35;
-    if (lowHp) {
+    /* 1) soin par compétence dès 55 % (au lieu de 35) + Vague de Mana si à sec */
+    if (p.hp < p.maxhp * 0.55) {
       for (let i = 0; i < p.skills.length; i++) {
         const sk = p.skills[i];
         if (sk && sk.def.effect === 'heal' && sk.cool <= 0 && G.mana >= T.manaCost(p, sk.def)) {
@@ -1087,59 +1115,148 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
         }
       }
     }
-
-    /* 2) attaque : la compétence la plus chère jouable (proxy de la plus forte) */
-    if (G.turn === turnBefore) {
-      const order = p.skills.map((sk, i) => ({ sk, i })).filter(x => x.sk)
-        .filter(x => !['heal', 'shield', 'cleanse', 'rage', 'mana', 'raise'].includes(x.sk.def.effect))
-        .sort((a, b) => T.manaCost(p, b.sk.def) - T.manaCost(p, a.sk.def));
-      for (const { sk, i } of order) {
-        if (sk.cool > 0) continue;
-        if (G.mana < T.manaCost(p, sk.def)) continue;
-        T.castSkill(i);
-        if (G.turn !== turnBefore) break;   // lancée (sinon : pas de cible à portée)
+    if (G.turn === turnBefore && G.mana < 10 && near(10).length) {
+      for (let i = 0; i < p.skills.length; i++) {
+        const sk = p.skills[i];
+        if (sk && sk.def.effect === 'mana' && sk.cool <= 0 && G.mana >= T.manaCost(p, sk.def)) {
+          T.castSkill(i);
+          if (G.turn !== turnBefore) break;
+        }
       }
     }
 
-    /* 3) attaque de base (0 mana) : monstre visible à portée + ligne de vue */
+    /* 1.5) KITE / DÉCROCHAGE : AVANT d'attaquer — un héros à distance au contact
+       d'un monstre de mêlée recule (un monstre qui se déplace n'attaque pas :
+       le recul le neutralise). Décroche aussi si encerclé (3 au contact) ou
+       blessé au contact, en cherchant un goulot d'étranglement (peu de cases
+       libres autour). Anti-blocage : après 6 reculs consécutifs, on assume
+       un échange de coups plutôt que de reculer indéfiniment ;
+       MODE CHASSE : si aucun monstre n'a pris de dégâts depuis 60 tours
+       (danse de coin de mur, kite stérile), plus de recul ni d'attente
+       pendant 15 tours — on fonce et on tape */
+    let fled = false;
     if (G.turn === turnBefore) {
-      const range = T.baseRange(p);
-      const attackable = G.monsters.filter(m => m.hp > 0
-        && T.cheb(m, p) <= range && G.vis[m.y] && G.vis[m.y][m.x] && T.los(p.x, p.y, m.x, m.y));
-      if (attackable.length) {
-        attackable.sort((a, b) => T.cheb(a, p) - T.cheb(b, p));
-        T.playerMelee(attackable[0]);
-        T.endTurn();
-      }
-    }
-
-    /* 4) déplacement : pathfinding BFS vers la cible (monstre hors de portée,
-       ou portail quand l'étage est nettoyé) — repli si toute l'équipe est blessée */
-    if (G.turn === turnBefore) {
-      const range = T.baseRange(p);
-      const alive = G.monsters.filter(m => m.hp > 0);
+      const al = aliveMons();
+      const adj = al.filter(m => T.cheb(m, p) <= 1);
       const teamWounded = G.team.every(m => m.hp <= m.maxhp * 0.3);
-      if (teamWounded && alive.length) {
-        /* repli : s'éloigner du monstre le plus proche */
-        const near = alive.slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p))[0];
+      const rangedHero = T.baseRange(p) >= 3;
+      const flee = hunt <= 0 && al.length && kiteStuck < 6 && (adj.length >= 3
+        || (adj.length >= 2 && p.hp < p.maxhp * 0.75)
+        || (adj.length >= 1 && (p.hp < p.maxhp * 0.35 || teamWounded))
+        || (rangedHero && adj.length >= 1
+            && adj.some(m => m.def.melee && !m.def.ranged)));
+      if (flee) {
+        const threats = al.slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p)).slice(0, 3);
         const S = G.map.length;
+        const freeN = (x, y) => DIRS4.filter(d => x + d[0] >= 0 && y + d[1] >= 0
+          && x + d[0] < S && y + d[1] < S && G.map[y + d[1]][x + d[0]] === 0).length;
+        const score = (x, y) => Math.min(...threats.map(m => T.cheb({ x, y }, m))) - 0.25 * freeN(x, y);
         const steps = DIRS4
           .map(d => ({ d, nx: p.x + d[0], ny: p.y + d[1] }))
           .filter(s => s.nx >= 0 && s.ny >= 0 && s.nx < S && s.ny < S
             && G.map[s.ny][s.nx] === 0 && !T.monsterAt(s.nx, s.ny))
-          .sort((a, b) => T.cheb({ x: b.nx, y: b.ny }, near) - T.cheb({ x: a.nx, y: a.ny }, near));
-        if (steps.length) T.tryMove(steps[0].d[0], steps[0].d[1]);
-      } else {
+          .sort((a, b) => score(b.nx, b.ny) - score(a.nx, a.ny));
+        /* même à score égal (encerclé), on continue de courir : la ligne
+           indienne qui en résulte draine l'essaim vers un couloir */
+        if (steps.length && score(steps[0].nx, steps[0].ny) >= score(p.x, p.y)) {
+          T.tryMove(steps[0].d[0], steps[0].d[1]);
+          fled = true; acts.retreat++;
+        }
+      }
+    }
+
+    /* 2) attaque : le sort le plus DÉVASTATEUR (dégâts estimés × affinités
+       élémentaires — un mage lance Boule de Feu ×2 sur un orc, pas le sort
+       le plus cher), zone en priorité sur un essaim ; pas de gaspillage :
+       zone sans cible interdite, sort inutile si l'attaque de base achève,
+       Levée des Morts dès qu'un slot de sbire est libre */
+    if (G.turn === turnBefore) {
+      const NEED_TGT = ['damage', 'slow', 'root', 'drain', 'holy', 'burn', 'execute',
+        'multi2', 'multi3', 'dodge', 'splash2', 'pierce', 'stun'];
+      const ZONE = ['aoe', 'splash2', 'multi2', 'multi3'];
+      const seen = m => G.vis[m.y] && G.vis[m.y][m.x] && T.los(p.x, p.y, m.x, m.y);
+      const canHit = d => NEED_TGT.includes(d.effect)
+        ? near(Math.max(1, d.range || 1)).some(seen)
+        : d.effect === 'aoe' ? near(Math.max(1, d.range || 1)).length >= 1
+        : d.effect === 'guard' ? near(4).length >= 1
+        : true;
+      const tgt0 = near(12).slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p))[0];
+      const est = d => {
+        let v = (d.dmg + p.level * 1.6) * T.typeMult(d.type, tgt0 ? tgt0.def.nat : 'noire');
+        if (d.effect === 'multi2') v *= 2;
+        if (d.effect === 'multi3') v *= 3;
+        if (d.effect === 'execute' && tgt0 && tgt0.hp < tgt0.maxhp * 0.3) v *= 2;
+        /* zones : la valeur d'un sort de zone = ses dégâts × le nombre de cibles */
+        if (d.effect === 'aoe') v *= Math.max(1, Math.min(4, near(Math.max(1, d.range || 1)).length));
+        if (d.effect === 'splash2') v *= Math.max(1, Math.min(2, near(Math.max(1, d.range || 1)).length));
+        return v;
+      };
+      const atk = p.skills.map((sk, i) => ({ sk, i })).filter(x => x.sk && x.sk.cool <= 0
+        && G.mana >= T.manaCost(p, x.sk.def)
+        && !['heal', 'shield', 'cleanse', 'rage', 'mana'].includes(x.sk.def.effect));
+      const playable = atk.filter(x => canHit(x.sk.def));
+      const swarm = near(3).length >= 2;
+      const order = [];
+      if (swarm) order.push(...playable.filter(x => ZONE.includes(x.sk.def.effect))
+        .sort((a, b) => est(b.sk.def) - est(a.sk.def)));
+      order.push(...playable.filter(x => x.sk.def.effect === 'raise' && (G.minions || []).length < 2));
+      order.push(...playable.filter(x => !ZONE.includes(x.sk.def.effect) && x.sk.def.effect !== 'raise')
+        .sort((a, b) => est(b.sk.def) - est(a.sk.def) || T.manaCost(p, a.sk.def) - T.manaCost(p, b.sk.def)));
+      if (!swarm) order.push(...playable.filter(x => ZONE.includes(x.sk.def.effect)));
+      /* pas de sort si l'attaque de base achève la cible (économie de mana) */
+      const bestBase = tgt0 ? (p.atk + p.level + T.weaponFlat()) * T.typeMult('normal', tgt0.def.nat) : 0;
+      if (!(tgt0 && !swarm && tgt0.hp <= bestBase)) {
+        for (const { sk, i } of order) {
+          if (!sk || sk.cool > 0 || G.mana < T.manaCost(p, sk.def)) continue;
+          T.castSkill(i);
+          if (G.turn !== turnBefore) { acts.cast++; break; }   // lancée (sinon : pas de cible à portée)
+        }
+      }
+    }
+
+    /* 3) attaque de base (0 mana) : le soigneur ennemi (séraphin) en premier,
+       le diablotin au contact en dernier (il explose à sa mort). Un monstre
+       ADJACENT (chebyshev ≤ 1) est attaqué même sans ligne de vue : la mêlée
+       diagonale est légale — sinon un monstre coinçant derrière un pilier
+       crée une boucle de recul infinie */
+    if (G.turn === turnBefore) {
+      const range = T.baseRange(p);
+      const attackable = G.monsters.filter(m => m.hp > 0
+        && (T.cheb(m, p) <= 1
+            || (T.cheb(m, p) <= range && G.vis[m.y] && G.vis[m.y][m.x] && T.los(p.x, p.y, m.x, m.y))));
+      if (attackable.length) {
+        const prio = m => (m.type === 'seraphin' ? 0 : 1) + (m.type === 'diablotin' && T.cheb(m, p) <= 1 ? 2 : 0);
+        attackable.sort((a, b) => prio(a) - prio(b) || T.cheb(a, p) - T.cheb(b, p));
+        T.playerMelee(attackable[0]);
+        T.endTurn();
+        acts.base++;
+      }
+    }
+
+    /* 4) déplacement : engagement À DISTANCE de la cible (jamais au contact
+       d'elle-même), portail quand l'étage est nettoyé. Héros à distance :
+       LAISSER VENIR — un monstre visible aggro à 16 cases et marche vers
+       nous ; on l'abat pendant son approche au lieu de courir au milieu
+       de la horde (aggro de toute la bande d'un coup) */
+    if (G.turn === turnBefore) {
+      const range = T.baseRange(p);
+      const al = aliveMons();
+      let waiting = false;
+      if (G.turn === turnBefore) {
         let target = null;
-        if (alive.length) {
-          target = alive.slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p))[0];
-          if (T.cheb(target, p) <= range) target = null;   // déjà à portée : on attaque au prochain tour
+        if (al.length) {
+          target = al.slice().sort((a, b) => T.cheb(a, p) - T.cheb(b, p))[0];
+          const seen = G.vis[target.y] && G.vis[target.y][target.x] && T.los(p.x, p.y, target.x, target.y);
+          if (T.cheb(target, p) <= range && seen) target = null;   // à portée et vu : on attaque au prochain tour
+          else if (hunt <= 0 && range >= 3 && seen && T.cheb(target, p) <= range + 4) { target = null; waiting = true; }
         } else if (!G.exitLocked) target = G.exit;
         if (target) {
           const step = bfsStep(p.x, p.y, target.x, target.y);
-          if (step) T.tryMove(step[0], step[1]);
+          if (step) { T.tryMove(step[0], step[1]); acts.engage++; }
         }
       }
+      /* attente délibérée : on passe le tour (les monstres approchent) */
+      if (waiting && G.turn === turnBefore) { T.endTurn(); acts.wait++; }
       /* anti-blocage résiduel : errance aléatoire */
       if (G.turn === turnBefore) {
         const [rx, ry] = DIRS4[Math.floor(Math.random() * 4)];
@@ -1148,8 +1265,28 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
       } else stuck = 0;
     }
 
+    /* mise à jour du compteur de kite : un recul l'incrémente, tout autre tour
+       (attaque, potion, attente…) le remet à zéro — seuls les reculs
+       CONSÉCUTIFS finissent par forcer un échange de coups */
+    if (G.turn !== turnBefore) kiteStuck = fled ? kiteStuck + 1 : 0;
+
+    /* radar anti-blocage : si aucun monstre n'a pris de dégâts pendant 60
+       tours (danse de coin de mur, kite stérile), 15 tours de MODE CHASSE :
+       plus de recul ni d'attente — on engage et on tape */
+    if (aliveMons().length) {
+      const monHp1 = G.monsters.reduce((s, m) => s + Math.max(0, m.hp), 0);
+      if (monHp1 < monHp0 || G.monsters.length < monCount0) sinceDmg = 0; else sinceDmg++;
+      if (sinceDmg > 60) { hunt = 15; sinceDmg = 0; if (DEBUG) console.log('    [dbg] 🐺 MODE CHASSE activé (étage ' + G.floor + ')'); }
+    }
+    if (hunt > 0 && G.turn !== turnBefore) hunt--;
+
     /* garde-fou : aucun tour consommé → on force la fin du tour */
     if (G.turn === turnBefore && G.state === 'play') T.endTurn();
+    if (DEBUG && (clsId === 'mage' || clsId === 'epeiste') && G.floor >= 1) {
+      const ad = aliveMons().filter(m => T.cheb(m, p) <= 1).length;
+      const nd = aliveMons().length ? Math.min(...aliveMons().map(m => T.cheb(m, p))) : -1;
+      console.log(`      t${G.turn} f${G.floor} hp${Math.round(p.hp)}/${p.maxhp} mana${G.mana} adj${ad} dMin${nd} kS${kiteStuck} mons${aliveMons().length}`);
+    }
   }
 }
 
@@ -1334,7 +1471,7 @@ function featureTests() {
 }
 
 function simTests(runs) {
-  console.log(`\n── Simulation : ${runs} partie(s) par classe, bot automatique (150 étages max) ──`);
+  console.log(`\n── Simulation : ${runs} partie(s) par classe, bot JOUEUR MOYEN-FORT (150 étages max) ──`);
   const classes = ['mage', 'tank', 'epeiste', 'archer'];
   const summary = {};
   for (const cls of classes) {
