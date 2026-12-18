@@ -34,10 +34,12 @@ function basePool(f){
   if (f<6)    return ['goblin'];
   if (f<18)   return ['orc'];
   if (f<30)   return ['orc','goblin'];
-  if (f<60)   return ['orc','goblin','dragon','squelette'];
-  if (f<90)   return ['orc','goblin','dragon','squelette','liche','chevalier'];
-  if (f<120)  return ['orc','goblin','dragon','squelette','liche','chevalier','demon'];
-  if (f<144)  return ['orc','goblin','dragon','squelette','liche','chevalier','demon','granddemon'];
+  if (f<50)   return ['orc','goblin','dragon','squelette'];                // 👺 les petits s'arrêtent à 49
+  if (f<60)   return ['dragon','squelette'];
+  if (f<90)   return ['dragon','squelette','liche','chevalier'];
+  if (f<100)  return ['dragon','squelette','liche','chevalier','demon'];   // 🐉☠️🦴 disparaissent à 100
+  if (f<120)  return ['squelette','demon'];
+  if (f<144)  return ['squelette','demon','granddemon'];
   if (f<150)  return ['roidemon'];
   return [];
 }

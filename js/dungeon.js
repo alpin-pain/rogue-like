@@ -208,10 +208,12 @@ function spawnFloor(){
     const cnt=placeBand(gen, type, count, 15);
     let msg=`⚔ ${cnt} ${MONSTERS[type].name}${cnt>1?'s':''} bloquent le portail — tuez-les tous pour descendre !`;
     /* 👶 2e bande de PETITS ennemis (goblins/orcs) en sus de la bande principale :
-       les petits monstres restent omniprésents à toutes les profondeurs (source d'XP) */
-    const smallType=choice(['goblin','orc']);
-    const n2=placeBand(gen, smallType, f<10? ri(1,2) : ri(2,5), 15);
-    if(n2>0) msg+=` 👶 (+${n2} ${MONSTERS[smallType].name}${n2>1?'s':''} errant${n2>1?'s':''})`;
+       uniquement sous l'étage 50 — goblins et orcs ne hantent pas les profondeurs */
+    if(f<50){
+      const smallType=choice(['goblin','orc']);
+      const n2=placeBand(gen, smallType, f<10? ri(1,2) : ri(2,5), 15);
+      if(n2>0) msg+=` 👶 (+${n2} ${MONSTERS[smallType].name}${n2>1?'s':''} errant${n2>1?'s':''})`;
+    }
     log(msg);
   }
   // le portail est scellé tant qu'un monstre vit

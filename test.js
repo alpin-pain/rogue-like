@@ -133,8 +133,13 @@ function unitTests() {
   eq(T.floorPool(6).join(), 'orc,gelee', 'étage 6 : orcs + gelées');
   eq(T.floorPool(17).join(), 'orc,gelee,diablotin', 'étage 17 : orcs, gelées, diablotins');
   ok(T.floorPool(30).includes('dragon') && T.floorPool(30).includes('squelette'), 'étage 30 : dragons + squelettes');
+  ok(T.floorPool(49).includes('goblin') && T.floorPool(49).includes('orc'), 'étage 49 : derniers goblins et orcs');
+  ok(!T.floorPool(50).includes('goblin') && !T.floorPool(50).includes('orc'), 'étage 50 : plus de goblins ni orcs');
   ok(T.floorPool(60).includes('liche') && T.floorPool(60).includes('chevalier'), 'étage 60 : liches + chevaliers');
   ok(T.floorPool(90).includes('demon'), 'étage 90 : démons');
+  ok(T.floorPool(99).includes('dragon') && T.floorPool(99).includes('liche') && T.floorPool(99).includes('chevalier'), 'étage 99 : derniers dragons, liches et chevaliers');
+  ok(!T.floorPool(100).includes('dragon') && !T.floorPool(100).includes('liche') && !T.floorPool(100).includes('chevalier'), 'étage 100 : plus de dragons, liches ni chevaliers');
+  ok(T.floorPool(100).includes('squelette') && T.floorPool(100).includes('demon'), 'étage 100 : squelettes + démons');
   ok(T.floorPool(120).includes('granddemon'), 'étage 120 : grands démons');
   eq(T.floorPool(144).join(), 'roidemon,hydre', 'étages 144-149 : gauntlet rois démons + hydres');
   eq(T.floorPool(149).join(), 'roidemon,hydre', 'étage 149 : rois démons + hydres');
@@ -765,13 +770,20 @@ function balanceTests() {
       ok(crowd <= 2, `étage ${f} : au plus 3 monstres par zone de 10 cases (${crowd} voisins)`);
     }
   }
-  /* densité proportionnelle : roi démon (lourd) → petite bande malgré l'étage 148 */
+  /* densité proportionnelle : roi démon (lourd) → bande réduite malgré l'étage 148 */
   G.floor = 148;
   T.spawnFloor();
   ok(G.monsters.filter(m => m.type === 'roidemon').length <= 3,
     `étage 148 (rois démons ×3,5) : bande principale réduite (${G.monsters.filter(m => m.type === 'roidemon').length} rois)`);
+  /* 2e bande de petits : présente sous l'étage 50, absente au-delà */
+  G.floor = 40;
+  T.spawnFloor();
   ok(G.monsters.some(m => m.type === 'goblin' || m.type === 'orc'),
-    'étage 148 : la 2e bande de petits ennemis (goblin/orc) est présente');
+    'étage 40 : la 2e bande de petits ennemis (goblin/orc) est présente');
+  G.floor = 148;
+  T.spawnFloor();
+  ok(!G.monsters.some(m => m.type === 'goblin' || m.type === 'orc'),
+    'étage 148 : plus de petite bande goblin/orc (les petits ne hantent pas les profondeurs)');
 
   /* ---- 💀 non-régression : UN héros mort ≠ écran de fin ---- */
   T.startGame('mage');

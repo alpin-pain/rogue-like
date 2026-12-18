@@ -357,7 +357,8 @@ purgé par la résurrection.
 Champs propres aux monstres du lot 22 : `atype` (type des coups au corps à corps, lu par
 `meleeType` ; sinon règle historique : dragon feu, nature noire hors chevalier → noire, sinon
 normal) et `floors:[min,max]` (fenêtre d'apparition, ajoutée au pool par `floorPool`).
-Pas encore de sprite : rendu par l'emoji (tailles prévues dans `MONSTER_SCALE`).
+Lot 25 : sprites branchés sur `images/` (`MONSTER_SPRITES`, embarqués en data URI comme les
+autres — tailles dans `MONSTER_SCALE`) ; l'emoji reste le repli si le fichier manque.
 
 ### 9.1 Scaling (`makeMonster(type,x,y,mL,isBoss,bossNum)`)
 
@@ -428,10 +429,10 @@ mises à jour dans `draw` (utilisées aussi par le clic gauche et la transparenc
   par monstre), `mL = clamp(round(0.55×niveauActif + 0.45×étage) + ri(-1,1), 1, 999)`.
   Le placement est factorisé dans `placeBand(gen, type, count, minDist)` (renvoie le nombre
   réellement placé).
-- **👶 2e bande de PETITS ennemis** : à chaque étage peuplé (1-149), une bande supplémentaire de
+- **👶 2e bande de PETITS ennemis** : aux étages **1-49** seulement, une bande supplémentaire de
   goblins/orcs (`choice(['goblin','orc'])`) de 1-2 monstres (f<10) ou 2-5 (au-delà) s'ajoute à la
-  bande principale — les petits monstres restent omniprésents à toutes les profondeurs (source
-  d'XP), mêmes règles d'espacement et de distance ≥ 15.
+  bande principale (source d'XP en début de partie), mêmes règles d'espacement et de distance
+  ≥ 15. Lot 25 : supprimée à partir de l'étage 50 — goblins et orcs ne hantent pas les profondeurs.
 - **📏 ESPACEMENT** (`spacingOk`) : **au plus 3 monstres par zone de 10 cases** (chebyshev).
   Le contrôle vérifie l'invariant complet : le candidat ne peut avoir ≥ 3 voisins, ni agrandir
   une zone déjà de 3 → les monstres apparaissent éparpillés. Le boss Fragment est placé
@@ -443,10 +444,14 @@ mises à jour dans `draw` (utilisées aussi par le clic gauche et la transparenc
   boss n° = étage/10. **Niveaux** : n°1-3 adoucis — `mL = 1 + bossNum` (n°1=niv 2, n°2=niv 3,
   n°3=niv 4) et PV ×1,5 (au lieu de ×2) ; n°4+ : `mL = niveau actif + 2`, PV ×2.
 - **Étage 150** : Dieu du Chaos en (25,25), `mL = niveau actif + 5`.
-- `floorPool(f)` = `basePool(f)` : f<6 goblin · f<18 orc · f<30 orc+goblin · f<60 +dragon,squelette ·
-  f<90 +liche,chevalier · f<120 +demon · f<144 +granddemon · f<150 roidemon · 150 rien ;
+- `floorPool(f)` = `basePool(f)` : f<6 goblin · f<18 orc · f<30 orc+goblin · f<50 +dragon,squelette ·
+  f<60 dragon,squelette · f<90 +liche,chevalier · f<100 +demon · f<120 squelette,demon ·
+  f<144 +granddemon · f<150 roidemon · 150 rien ;
   **plus** chaque monstre dont `floors` contient f (gelée 6-30, diablotin 12-60, harpie 18-60,
   golem 30-90, sirène 45-120, spectre 60-120, séraphin 90-143, hydre 120-149).
+  Lot 25 — **bornes d'apparition** : goblins/orcs uniquement aux étages **1-49** (la 2ᵉ bande
+  de petits ennemis n'a plus lieu au-delà), dragons/liches/chevaliers uniquement **sous
+  l'étage 100** — les monstres anciens ne hantent plus les profondeurs.
 
 **Anti-blocage** : étages 1-149, tous les 15 tours, si < 4 monstres et qu'un **boss vivant**
 est présent → 1 monstre errant du pool apparaît à ≥ 15 cases du joueur (source d'XP).
@@ -867,7 +872,7 @@ l'écran** (`tileForScreen()` : `clamp(round(innerHeight/24), 40, 64)` — ~24 l
 minimum 40 px, recalculée au redimensionnement via `resize()` ; tout le rendu est
 proportionnel à T) ;
 murs/sols deux tons (visible vs exploré-terni vs inconnu-noir) ; **texture de mur** (`WALL_SPRITE`,
-`mur sprite.webp` dessinée brute, **AGRANDIE ×`WALL_ZOOM` (2)** : l'image couvre un bloc de
+`mur_sprite.webp` dessinée brute, **AGRANDIE ×`WALL_ZOOM` (2)** : l'image couvre un bloc de
 2×2 tuiles, chaque tuile dessinant son quadrant selon `(x%2, y%2)` — texture continue entre
 les murs, voile sombre si seulement exploré ; repli deux tons si non chargée). Les murs
 n'ont PAS de faces directionnelles : seule la texture est visible ;

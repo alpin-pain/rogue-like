@@ -195,8 +195,8 @@ Bande de monstres par étage selon la profondeur (petites bandes de 3-6 au tout 
 croissantes jusqu'à 10-16 ; 8-12 au-delà de l'étage 120, 6-10 pour le gauntlet final
 des rois démons) — et **proportionnelle au type** : les monstres lourds arrivent en petit
 nombre (rois démons ×3,5 moins nombreux que les gobelins). **👶 Une 2ᵉ bande de petits
-ennemis (goblins/orcs, 2-5)** s'y ajoute à chaque étage : les petits monstres restent
-omniprésents à toutes les profondeurs. Tous apparaissent **éparpillés (au plus 3 par zone
+ennemis (goblins/orcs, 2-5)** s'y ajoute **jusqu'à l'étage 49** : les petits monstres ne hantent
+pas les profondeurs. Tous apparaissent **éparpillés (au plus 3 par zone
 de 10 cases) et à au moins 15 cases de votre point d'arrivée** — jamais de spawn dans votre
 dos. **Vous devez tous les vaincre** pour ouvrir le portail violet — le compteur
 « Monstres restants » du HUD (en haut à droite) vous indique où vous en êtes (violet = boss
@@ -218,9 +218,11 @@ trouve dessous, pour ne rien perdre de vue.
 | 1–5 | 👺 Goblins (coup double) |
 | 6–17 | 👹 Orcs (charge furieuse) |
 | 18–29 | 👹 Orcs + 👺 Goblins |
-| 30–59 | + 🐉 Dragons (souffle brûlant) et 💀 Squelettes (réanimation, attaque à distance 3) |
+| 30–49 | + 🐉 Dragons (souffle brûlant) et 💀 Squelettes (réanimation, attaque à distance 3) |
+| 50–59 | 🐉 Dragons + 💀 Squelettes — **les goblins et orcs ont disparu** |
 | 60–89 | + ☠️ Liches (drain de vie, invocation, **distance 5**) et 🦴 Chevaliers squelettes (bouclier) |
-| 90–119 | + 😈 Démons (malédiction, distance et mêlée) |
+| 90–99 | + 😈 Démons (malédiction, distance et mêlée) |
+| 100–119 | 💀 Squelettes + 😈 Démons — **dragons, liches et chevaliers ont disparu** |
 | 120–143 | + 👿 Grands démons (aura infernale) |
 | 144–149 | 👑 Rois démons (nova du chaos, soin) + 🐍 Hydres |
 | 150 | 🌌 **Le Dieu du Chaos** — toutes capacités, portée 5, invoque des démons |
@@ -264,7 +266,7 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
   est un sprite dessiné à la main (nébuleuse, yeux incandescents, couronne de cristaux).
   Le **nom de chaque monstre** s'affiche en petit au-dessus de sa barre de vie (doré pour
   les bosses).
-- **Murs texturés** : les murs affichent l'image `mur sprite.webp`, **agrandie** (l'image
+- **Murs texturés** : les murs affichent l'image `mur_sprite.webp`, **agrandie** (l'image
   couvre un bloc de 2×2 tuiles, continue d'un mur à l'autre) — texture pure, sans faces
   directionnelles.
 - 🖼️ Les images sont **embarquées dans `js/sprites-data.js`** (data URI) : le jeu marche

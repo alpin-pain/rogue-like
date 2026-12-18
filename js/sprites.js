@@ -10,14 +10,14 @@
    - tant qu'une image n'est pas prête (ou en headless), l'emoji sert de repli
    ========================================================================= */
 const HERO_SPRITES={                       // classes de base → fichier
-  mage:  'mage sprite.png',
-  tank:  'tank sprite.jpg',
-  epeiste:'epeiste sprite.webp',
-  archer:'archer pixel art.jpg',
+  mage:  'mage_sprite.png',
+  tank:  'tank_sprite.jpg',
+  epeiste:'epeiste_sprite.webp',
+  archer:'archer_sprite.jpg',
 };
 const EVO_SPRITES={                        // évolutions avec un sprite DÉDIÉ
-  necro:'necromencien sprite.png', soigneur:'soigneur sprite.webp',
-  mousq:'mousquetaire sprite.jpg', sniper:'sniper sprite.png', cowboy:'cowboy sprite.png',
+  necro:'necromencien_sprite.png', soigneur:'soigneur_sprite.webp',
+  mousq:'mousquetaire_sprite.jpg', sniper:'sniper_sprite.png', cowboy:'cowboy_sprite.png',
 };
 const EVO_ELEMENT={                        // autres évolutions → teinte élémentaire sur la classe de base
   buffer:'esprit', lourd:'terre',
@@ -27,19 +27,23 @@ const EVO_ELEMENT={                        // autres évolutions → teinte él�
   avent:'air', afeu:'feu', aeau:'eau', aterre:'terre', alum:'lumiere', atenebres:'noire', aesprit:'esprit',
 };
 const MONSTER_SPRITES={
-  goblin:'goblin sprite.png', orc:'orc sprite.webp', squelette:'squelette sprite.webp',
-  dragon:'dragon sprite.avif', liche:'liche sprite.jpg', chevalier:'chevalier squelette sprite.png',
-  demon:'démon sprite.png', granddemon:'grand démon sprite.png', roidemon:'roi démon sprite.jpg',
-  fragment:'fragment sprite.webp',
+  goblin:'goblin_sprite.png', orc:'orc_sprite.webp', squelette:'squelette_sprite.webp',
+  dragon:'dragon_sprite.avif', liche:'liche_sprite.jpg', chevalier:'chevalier_squelette_sprite.png',
+  demon:'demon_sprite.png', granddemon:'grand_demon_sprite.png', roidemon:'roi_demon_sprite.jpg',
+  fragment:'fragment_sprite.webp',
+  /* Lot 22/25 : les 8 nouveaux monstres ont leur sprite dans images/ */
+  gelee:'gelee_des_marais_sprite.webp', diablotin:'diablotin_incendiaire_sprite.webp',
+  harpie:'harpie_sprite.jpg', golem:'golem_de_pierre_sprite.avif', sirene:'sirene_des_abysses_sprite.avif',
+  spectre:'spectre_sprite.jpg', seraphin:'seraphin_dechu_sprite.jpg', hydre:'hydre_sprite.png',
   /* chaosgod : dessiné procéduralement (makeChaosGodSprite) */
 };
-const WALL_SPRITE='mur sprite.webp';      // texture de mur : dessinée BRUTE (pas de détourage)
+const WALL_SPRITE='mur_sprite.webp';      // texture de mur : dessinée BRUTE (pas de détourage)
 const WALL_ZOOM=2;                        // agrandissement : l'image couvre un bloc de 2×2 tuiles
 /* hauteur visuelle des monstres, en TUILES (proportionnée au sprite) */
 const MONSTER_SCALE={
   goblin:0.9, orc:1.35, squelette:1.05, chevalier:1.45, dragon:1.8, liche:1.25,
   demon:1.35, granddemon:1.9, roidemon:2.2, fragment:1.5, chaosgod:3.2,
-  /* Lot 22 : pas encore de sprite (repli emoji) — tailles prévues pour les futurs sprites */
+  /* Lot 22/25 : sprites branchés sur images/ (repli emoji si le fichier manque) */
   gelee:0.8, diablotin:0.8, harpie:1.1, golem:1.6, sirene:1.3, spectre:1.2,
   seraphin:1.6, hydre:2.2,
 };
