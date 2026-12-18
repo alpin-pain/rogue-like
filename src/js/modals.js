@@ -219,7 +219,7 @@ function offerWeapon(){
     Elle rejoint votre sac — à équiper maintenant, ou à équiper/fusionner plus tard dans le 🧪 Labo (touche P) :</p>
     <p style="font-size:16px;color:#ffd54f">${w.name} <i>(${CLASSES[p.cls].name})</i></p>
     <p>+${w.flat} attaque de base &nbsp;•&nbsp; +${w.pct}% dégâts des compétences</p>
-    <p style="color:#ce93d8">Spécialité : ${ws.emoji} <b>${ws.name}</b> — ${ws.desc}</p>`,
+    <p style="color:#ce93d8">Spécialité : ${ws.emoji} <b>${ws.name}</b> — ${weaponSpecDesc(w)}</p>`,
     [
       {label:'⚔ Équiper cette arme maintenant <span class="sub">votre arme actuelle part dans le sac</span>', cb:()=>{ equipWeapon(G.team.indexOf(p), w); }},
       {label:'🎒 Ranger dans le sac <span class="sub">à équiper ou fusionner plus tard via le 🧪 Labo</span>', cb:()=>{ log('🎒 '+w.name+' rangée dans le sac (🧪 Labo pour l\'équiper ou la fusionner).','#8d8d99'); }},

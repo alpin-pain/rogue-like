@@ -84,7 +84,7 @@ function damageMonster(m, amount, type, ignoreType, srcName){
         let steal=0;
         if(G.player.cls==='epeiste') steal+=0.10;
         if(hasArtifact(G.player,'coupe')) steal+=0.12*artifactLvl(G.player,'coupe');
-        if(G.player.weapon && G.player.weapon.spec==='vampirique') steal+=0.10;
+        if(G.player.weapon && G.player.weapon.spec==='vampirique') steal+=specVal(G.player.weapon,10)/100;
         if(steal>0){
           const threatened=G.monsters.some(mm=>mm.hp>0 && cheb(mm,G.player)<=3);
           if(threatened) steal*=0.5;
@@ -178,21 +178,30 @@ function healSilent(n){
 
 /* ---------- Attaque du joueur au corps à corps (bump) ---------- */
 function playerMelee(m){
-  const dmg=playerAtk();
+  const dist=cheb(m, G.player);
+  let dmg=playerAtk();
+  /* 🤝 portée partagée : au-delà de 3 cases, un héros qui n'est NI mage NI archer
+     frappe à -50% (l'allonge d'un mage/archer de l'équipe n'est pas la sienne) */
+  if(dist>3 && G.player.cls!=='mage' && G.player.cls!=='archer'){
+    dmg=Math.round(dmg*0.5);
+    floatText(m.x,m.y,'-50% PORTÉE','#8d8d99');
+  }
   /* animation : slash au contact, bolt (trait) si l'attaque de base vise à distance */
-  addAnim({kind: cheb(m, G.player) > 1 ? 'bolt' : 'slash', x0:G.player.x, y0:G.player.y, x1:m.x, y1:m.y,
+  addAnim({kind: dist > 1 ? 'bolt' : 'slash', x0:G.player.x, y0:G.player.y, x1:m.x, y1:m.y,
     color: G.player.weapon && G.player.weapon.spec==='brulante' ? '#ff7043' : '#f4e8c1'});
   damageMonster(m,dmg,'normal');
-  /* arme Brûlante : enflamme la cible — uniquement au corps à corps */
-  if(G.player.weapon && G.player.weapon.spec==='brulante' && cheb(m,G.player)<=1 && G.monsters.includes(m)){
-    m.statuses.burn=Math.max(m.statuses.burn,2);
+  /* arme Brûlante : enflamme la cible — uniquement au corps à corps
+     (durée évolutive avec le rang de l'arme) */
+  if(G.player.weapon && G.player.weapon.spec==='brulante' && dist<=1 && G.monsters.includes(m)){
+    m.statuses.burn=Math.max(m.statuses.burn,Math.round(specVal(G.player.weapon,2)));
     floatText(m.x,m.y,'🔥','#ff7043');
   }
 }
 
 /* ---------- Attaque de base au CLIC GAUCHE (0 mana, portée du héros) ----------
    mage/archer : 5 cases • épeiste : 3 • tank : 2 • 🎯 Sniper : 7 • 🤠 Cowboy : 3
-   — dégâts = attaque de base */
+   🤝 +5 cases pour TOUS si un mage/archer vit dans l'équipe (atkRange) —
+   hors mage/archer : -50% de dégâts au-delà de 3 cases — dégâts = attaque de base */
 let camX=0, camY=0;   // position caméra (globale : utilisée par le clic et la transparence)
 function handleCanvasClick(e){
   if(G.state!=='play') return;
@@ -205,7 +214,7 @@ function handleCanvasClick(e){
   const m=monsterAt(tx,ty);
   if(!m) return;
   if(!G.vis[ty] || !G.vis[ty][tx]){ log('👀 Rien de visible à cet endroit.','#8d8d99'); return; }
-  const range=baseRange(p);
+  const range=atkRange(p);
   if(cheb(m,p)>range || !los(p.x,p.y,m.x,m.y)){
     log(`🎯 ${m.emoji} ${m.name} est hors de portée de l'attaque de base (${range} cases max).`,'#ef5350');
     return;
@@ -293,6 +302,7 @@ function castSkill(i){
   /* Levée des Morts (Nécromancien) : validée AVANT de dépenser le mana */
   if(d.effect==='raise' && !canRaise()) return;
   G.mana-=cost;
+  G.lastCast={turn:G.turn, cost};   // 🥾 surcoût si l'avance différée exécute un déplacement ce tour (execPendingMove)
   sk.cool=d.cd||0;
   log(`✦ ${d.name} ! (${cost} mana${p.cls!=='mage'? ' (×1,5 non-mage)':''})`, TYPE_INFO[d.type].color);
   /* 🎯 TIR LOURD DU SNIPER : l'équipe ENTIERE se met à couvert pendant que le

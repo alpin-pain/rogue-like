@@ -9,11 +9,17 @@ const KEYMAP={
 };
 document.addEventListener('keydown', e=>{
   if(G.state!=='play'){ return; }
-  /* ⏩ Shift+direction (ZQSD/WASD/flèches) : avance différée (exécutée après l'action) */
-  const dir=KEYMAP[e.key] || KEYMAP[(e.key||'').toLowerCase()];
-  if(e.shiftKey && dir){ e.preventDefault(); queueMove(dir[0],dir[1]); return; }
-  if(KEYMAP[e.key]){ e.preventDefault(); tryMove(KEYMAP[e.key][0],KEYMAP[e.key][1]); return; }
-  const k=e.key.toLowerCase();
+  /* k = touche en minuscules : le déplacement est insensible à la casse
+     (Caps Lock ou Shift enfoncé donne 'Z'/'D'… en majuscules — sans ce
+     fallback, le déplacement normal resterait mort alors que Shift+direction,
+     lui, fonctionnerait : héros apparemment « bloqué » après une avance) */
+  const k=(e.key||'').toLowerCase();
+  const dir=KEYMAP[e.key] || KEYMAP[k];
+  /* ⏩ Shift+direction (ZQSD/WASD/flèches) : avance différée (exécutée après
+     l'action) ; e.repeat ignoré : maintenir Shift+direction n'oscille pas
+     entre armement et annulation de l'avance */
+  if(e.shiftKey && dir){ if(!e.repeat){ e.preventDefault(); queueMove(dir[0],dir[1]); } return; }
+  if(dir){ e.preventDefault(); tryMove(dir[0],dir[1]); return; }
   if(k==='t'){ e.preventDefault(); showTeamModal(); return; }
   if(k==='p'){ e.preventDefault(); showLaboModal(); return; }
   if(k===' '){ e.preventDefault(); log('⏳ Vous attendez…'); endTurn(); return; }

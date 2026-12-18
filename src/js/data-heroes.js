@@ -48,7 +48,7 @@ function elemBonus(p, nat, atkType){
 const CLASSES = {
   mage:   { name:'Mage',    emoji:'🧙', hp:70,  mp:60, hpG:12, mpG:8, atk:6,
             desc:"Fragile mais dévastateur à distance. Vastes réserves de mana." },
-  tank:   { name:'Tank',    emoji:'🛡️', hp:135, mp:25, hpG:18, mpG:4, atk:8,
+  tank:   { name:'Tank',    emoji:'🛡️', hp:165, mp:25, hpG:20, mpG:4, atk:8,
             desc:"Muraille vivante. Frappes lourdes et sorts défensifs. Très peu de mana." },
   epeiste:{ name:'Épeiste', emoji:'⚔️', hp:100, mp:40, hpG:14, mpG:6, atk:10,
             desc:"Bretteur équilibré : dégâts rapides au corps à corps, esquive et lame de vent. Passif : vole 10% des dégâts, uniquement à la mise à mort de l'ennemi." },

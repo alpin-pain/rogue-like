@@ -186,6 +186,20 @@ function execPendingMove(){
   }
   const m=monsterAt(nx,ny);
   if(m){ log(`⏩ Avance différée bloquée : ${m.emoji} ${m.name} occupe la case.`,'#8d8d99'); return 'ok'; }
+  /* 🥾 surcoût de déplacement combiné : se déplacer ET lancer un sort dans le même
+     tour coûte +50% du mana du sort (arrondi au-dessus ; l'attaque de base à 0 mana
+     ne coûte rien de plus). Sans assez de mana pour le surcoût, l'avance est
+     ANNULÉE — le sort seul a bien été payé, le déplacement supplémentaire non. */
+  const castCost=(G.lastCast && G.lastCast.turn===G.turn-1)? G.lastCast.cost : 0;
+  if(castCost>0){
+    const surch=Math.ceil(castCost/2);
+    if(G.mana<surch){
+      log(`⛔ Surcoût de déplacement insuffisant : combiner un sort (${castCost} mana) et un déplacement exige ${surch} mana de plus (50% du sort) — avance annulée.`,'#ef5350');
+      return 'ok';
+    }
+    G.mana-=surch; syncMana();
+    log(`🥾 Sort + déplacement dans le même tour : surcoût de ${surch} mana (50% du sort à ${castCost}).`,'#8d8d99');
+  }
   p.x=nx; p.y=ny;
   log('⏩ Avance différée : vous glissez d\'une case.','#ffd54f');
   if(p.x===G.exit.x && p.y===G.exit.y){

@@ -118,14 +118,14 @@ function syncMana(){
 function weaponMult(){
   const p=G.player;
   let m = 1 + (p.weapon? (p.weapon.pct*wLvlMult(p.weapon))/100 : 0);
-  if(p.weapon && p.weapon.spec==='mystique') m*=1.10;   // arme Mystique
+  if(p.weapon && p.weapon.spec==='mystique') m*=1+specVal(p.weapon,10)/100;   // arme Mystique (évolutive avec le rang)
   if(hasArtifact(p,'oeil')) m*= 1 + 0.20*artifactLvl(p,'oeil'); // artefact Œil du Chaos
   return m;
 }
 function weaponFlat(){
   const p=G.player;
   let f = p.weapon? Math.round(p.weapon.flat*wLvlMult(p.weapon)) : 0;
-  if(p.weapon && p.weapon.spec==='lourde') f=Math.round(f*1.5); // arme Lourde
+  if(p.weapon && p.weapon.spec==='lourde') f=Math.round(f*(1+specVal(p.weapon,50)/100)); // arme Lourde (évolutive avec le rang)
   return f;
 }
 const MAXUP = 5; // rangs max d'amélioration par compétence (+25% chacun)
@@ -153,6 +153,15 @@ function baseRange(p){
   /* 🏹 buff de portée (Cri de Guerre du tank) : +0,5 case par niveau de compétence —
      1 case réelle gagnée tous les 2 niveaux (arrondi vers le bas), non cumulable */
   if(p.statuses && p.statuses.rng>0 && p.bpow && p.bpow.rng>0) r+=Math.floor(p.bpow.rng);
+  return r;
+}
+/* 🤝 portée de l'ATTAQUE DE BASE : si un mage ou un archer VIT dans l'équipe, tous
+   les héros peuvent frapper aussi loin qu'eux (5 cases) — mais un héros qui n'est
+   ni mage ni archer n'a pas leur allonge : -50% de dégâts au-delà de 3 cases
+   (atténuation appliquée dans playerMelee). Les sorts ne sont pas concernés. */
+function atkRange(p){
+  let r=baseRange(p);
+  if(G.team && G.team.some(m=>m.hp>0 && (m.cls==='mage' || m.cls==='archer'))) r=Math.max(r,5);
   return r;
 }
 /* rayon de vision : le 🎯 Sniper voit plus loin (12 cases au lieu de 9) */

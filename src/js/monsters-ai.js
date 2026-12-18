@@ -82,7 +82,7 @@ function hurtPlayer(amount, type, srcName){
   /* 🛡 bouclier : part des dégâts subis selon la puissance du buff (tank -60%, autre -50%) */
   if(p.statuses.def>0) dmg=Math.round(dmg*(p.bpow&&p.bpow.def!=null? p.bpow.def : 0.5));
   if(hasArtifact(p,'pierre')) dmg=Math.round(dmg*(1-Math.min(0.7, 0.15*artifactLvl(p,'pierre')))); // Pierre d'Endurance (cap -70%)
-  if(p.weapon && p.weapon.spec==='protectrice') dmg=Math.round(dmg*0.9); // arme Protectrice
+  if(p.weapon && p.weapon.spec==='protectrice') dmg=Math.round(dmg*(1-specVal(p.weapon,10)/100)); // arme Protectrice (évolutive avec le rang)
   dmg=Math.max(1,Math.round(dmg));
   p.hp-=dmg;
   floatText(p.x,p.y,'-'+dmg,'#ff5252');

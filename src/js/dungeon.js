@@ -104,7 +104,7 @@ function makeMonster(type, x, y, mL, isBoss, bossNum){
   return {
     type, def:d, name, emoji:d.emoji, x, y, mL, isBoss:!!isBoss,
     hp, maxhp:hp, atk:Math.round(d.atk*1.3*(type==='chaosgod' ? 1+0.06*(mL-1) : atkF)),
-    range: type==='chaosgod'?5:3,
+    range: (type==='chaosgod' || type==='liche')? 5 : 3,   // ☠️ la Liche frappe de plus loin (5 cases)
     statuses:{burn:0,slow:0,root:0,stun:0,shield:0},
     revived:false, cd:0, summons:0, active:false,
   };
@@ -163,6 +163,7 @@ function spawnFloor(){
   G.minions=[];          // les sbires du Nécromancien ne suivent pas au changement d'étage
   G.exitLocked=false;
   G.pendingMove=null; updatePendingBadge();   // ⏩ l'avance différée ne survit pas au changement d'étage
+  G.lastCast=null;                            // 🥾 le surcoût de déplacement combiné non plus
   G.potUsed=0;                                // 🧪 3 potions max par étage : compteur remis à zéro
 
   // Boss : Fragment du Dieu du Chaos tous les 10 étages (10 → 140)

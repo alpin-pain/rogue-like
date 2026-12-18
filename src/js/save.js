@@ -90,6 +90,25 @@ function loadMember(sm){
   }
   return p;
 }
+/* 🔧 cohérence d'une sauvegarde : des PV/mana incohérents (négatifs, NaN, supérieurs
+   aux maxima — fichier édité ou corrompu) sont réparés aux VALEURS THÉORIQUES du
+   héros : 70% des maxima recalculés (classe + niveaux + évolution + artefacts).
+   Un héros à 0 PV reste valide (KO, réanimable) — seule l'incohérence est réparée. */
+function sanitizeVitals(team, mana, manaMax){
+  let repaired=0;
+  for(const m of team){
+    if(!Number.isFinite(m.maxhp) || m.maxhp<1){
+      const c=CLASSES[m.cls]||CLASSES.mage;
+      m.maxhp=c.hp + c.hpG*((m.level||1)-1);
+      if(m.evo){ const e=(EVOLUTIONS[m.cls]||[]).find(x=>x.id===m.evo); if(e) m.maxhp+=e.bhp||0; }
+      if(hasArtifact(m,'coeur')) m.maxhp+=40*artifactLvl(m,'coeur');
+      m.maxhp=Math.max(1, Math.round(m.maxhp));
+    }
+    if(!Number.isFinite(m.hp) || m.hp<0 || m.hp>m.maxhp){ m.hp=Math.max(0, Math.round(m.maxhp*0.7)); repaired++; }
+  }
+  if(!Number.isFinite(mana) || mana<0 || mana>manaMax){ mana=Math.round(manaMax*0.7); repaired++; }
+  return {mana, repaired};
+}
 function loadGame(data){
   if(!data) throw new Error('format invalide');
   let team, startCls, fragments=0, evoTokens=0, activeIdx=0;
@@ -131,7 +150,11 @@ function loadGame(data){
   G.turn=0; G.pendingLevels=0; G.floats=[]; G.modalQueue=[]; G.anims=[];
   /* mana partagé : v5 = valeur sauvegardée ; v4 et moins = somme des réserves
      individuelles des membres (chacun avait alors son propre mana) */
-  G.mana=(typeof data.mana==='number')? Math.max(0, Math.round(data.mana)) : team.reduce((s,m)=>s+(m.mp||0),0);
+  G.mana=(typeof data.mana==='number')? Math.round(data.mana) : team.reduce((s,m)=>s+(m.mp||0),0);
+  /* 🔧 cohérence PV/mana AVANT le clamp de syncMana : une valeur réellement
+     incohérente (et non simplement plafonnée) est réparée aux valeurs théoriques */
+  const rep=sanitizeVitals(team, G.mana, manaMaxOf());
+  G.mana=rep.mana;
   syncMana();
   G.minions=[];
   G.lastSlain=null;
@@ -155,6 +178,7 @@ function loadGame(data){
   spawnFloor(); updateHUD();
   const names=team.map(m=>m.emoji+' '+m.name).join(', ');
   log(`📂 Partie chargée : équipe de ${team.length} — ${names}. Étage ${G.floor}.`,'#64b5f6');
+  if(rep.repaired>0) log(`🔧 Sauvegarde réparée : ${rep.repaired} valeur(s) de PV/mana incohérente(s) remise(s) aux valeurs théoriques (70% des maxima).`,'#ef5350');
   log('Bienvenue de retour ! L\'étage a été régénéré.','#ffd54f');
 }
 function showSaveError(){

@@ -26,9 +26,24 @@ function wLvlMult(w){ return w? 1 + 0.2*((w.lvl||1)-1) : 1; }
 function lvlTag(l){ return `(niv ${l||1}/${MAXFUSE})`; }
 /* rang d'une arme (1 à 8) : affichage étoilé */
 function wRankTag(w){ const L=w? (w.lvl||1) : 1; return `rang ${L}/${MAXFUSE} ${'★'.repeat(L)}${'☆'.repeat(MAXFUSE-L)}`; }
+/* ---------- Effets des spécialités : ÉVOLUTIFS avec le rang de l'arme ----------
+   Comme l'attaque et le bonus sorts, l'effet monte de +20% par rang au-dessus
+   du rang 1 (rang 8 = ×2,4). `weaponSpecDesc` affiche le pourcentage réel. */
+function specVal(w, base){ return base*wLvlMult(w); }
+function weaponSpecDesc(w){
+  const ws=weaponSpecOf(w); if(!ws) return '';
+  switch(ws.id){
+    case 'vampirique':  return `vole ${Math.round(specVal(w,10))}% des dégâts infligés en PV`;
+    case 'brulante':    return `enflamme la cible au corps à corps (${Math.round(specVal(w,2))} tours)`;
+    case 'lourde':      return `+${Math.round(specVal(w,50))}% de bonus d'attaque de base supplémentaires`;
+    case 'mystique':    return `+${Math.round(specVal(w,10))}% dégâts des compétences`;
+    case 'protectrice': return `-${Math.round(specVal(w,10))}% dégâts subis`;
+  }
+  return ws.desc;
+}
 function weaponStatLine(w){
   const lm=wLvlMult(w), ws=weaponSpecOf(w);
-  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts • RANG ${w.lvl||1}/${MAXFUSE} • ${ws? ws.emoji+' '+ws.name:''}`;
+  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts • RANG ${w.lvl||1}/${MAXFUSE} • ${ws? ws.emoji+' '+ws.name+' : '+weaponSpecDesc(w) : ''}`;
 }
 
 /* ---------- Spécialités d'armes (une par arme générée) ---------- */

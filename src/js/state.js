@@ -24,6 +24,7 @@ const G = {
   reviveReady:0,                             // 🕯️ étage à partir duquel la Potion de Résurrection est réutilisable
   guardian:null, guardTurns:0,               // 🛡 Gardien du Bastion (tank) : prend les dégâts à la place des héros
   pendingMove:null,                          // ⏩ avance différée : [dx,dy] exécuté à la FIN du tour, après l'action
+  lastCast:null,                            // 🥾 {turn, cost} du dernier sort lancé → surcoût de déplacement combiné
   potUsed:0,                                 // 🧪 potions bues cet étage (max 3, hors Résurrection)
   monsters:[],
   map:null, explored:null, exit:null, exitLocked:false,
