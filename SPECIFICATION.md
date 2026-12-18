@@ -140,7 +140,7 @@ los(x0,y0,x1,y1) : Bresenham ; renvoie false si un mur (map=1) est traversé
 | id | nom | emoji | PV | mana | +PV/niv | +mana/niv | att base | passif |
 |---|---|---|---|---|---|---|---|---|
 | mage | Mage | 🧙 | 70 | 60 | 12 | 8 | 6 | — |
-| tank | Tank | 🛡️ | 135 | 25 | 18 | 4 | 8 | — |
+| tank | Tank | 🛡️ | 165 | 25 | 20 | 4 | 8 | — |
 | epeiste | Épeiste | ⚔️ | 100 | 40 | 14 | 6 | 10 | vole 10 % des dégâts du coup fatal (annulé si le monstre se relève) |
 | archer | Archer | 🏹 | 85 | 50 | 12 | 7 | 8 | +1 mana par tour |
 

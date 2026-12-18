@@ -1296,6 +1296,12 @@ function featureTests() {
   T.playerMelee(presM);
   const dPresM = 500 - presM.hp;
   eq(dLoinM, dPresM, 'mage à 4 cases : aucune atténuation (dégâts pleins)');
+
+  /* ---- 🛡 buff PV du Tank (Lot 23) : 165 de base, +20/niveau ---- */
+  eq(T.CLASSES.tank.hp, 165, 'Tank : 165 PV de base (au lieu de 135)');
+  eq(T.CLASSES.tank.hpG, 20, 'Tank : +20 PV par niveau (au lieu de 18)');
+  T.startGame('tank'); T.resetUI();
+  eq(G.player.maxhp, 165, 'Tank niveau 1 : 165 PV effectifs');
   T.resetUI();
 }
 

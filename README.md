@@ -44,7 +44,7 @@ tutoriel en **4 pages** rappelle l'objectif, les contrôles, la progression (arm
 
 ## Les quatre classes (équilibrées, styles différents)
 - 🧙 **Mage** — fragile, mais sorts puissants à distance et énormes réserves de mana (60) ; longue portée 5.
-- 🛡️ **Tank** — muraille : murs de pierre, soins, dégâts modérés ; **très peu de mana (25)**, portée max 2.
+- 🛡️ **Tank** — muraille : murs de pierre, soins, dégâts modérés ; **très peu de mana (25)**, portée max 2, gros gisement de PV (165 de base, +20/niveau).
 - ⚔️ **Épeiste** — dégâts rapides au corps à corps, esquive, *passif : vole 10 % des dégâts du coup fatal uniquement (annulé si le monstre se relève, réduit de moitié si un ennemi est à ≤ 3 cases)* ; mana restreint (40), portée max 3.
 - 🏹 **Archer** — flèches jusqu'à 5 cases, esquive ; *passif : +1 mana par tour*. Mana 50.
   - 🎯 **Sniper** (évolution) — tireur d'élite : **toutes ses attaques à 7 cases** (Camouflage : 5)
