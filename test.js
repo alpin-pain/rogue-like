@@ -96,7 +96,7 @@ globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INF
   floorPool, makeMonster, manaCost, baseRange, damageMonster, startGame,
   castSkill, tryMove, endTurn, descend, monsterAt, spawnFloor, updateHUD,
   typeMult, elemBonus, cheb, healSilent, playerMelee, los, usePotion, craftPotion, setActive,
-  showLaboModal, showWeaponMenu, showArtifactMenu, wRankTag, fuseWeapons,
+  showLaboModal, showWeaponMenu, showArtifactMenu, showTeamModal, wRankTag, fuseWeapons,
   countFusions, fuseAll, screenFlash, hurtPlayer, healPlayer, addAnim,
   monsterMeleeAttack, monsterRangedAttack, updateSkillbarAlpha, updateHudAlpha, showTutorial,
   HERO_SPRITES, EVO_SPRITES, EVO_ELEMENT, MONSTER_SPRITES, MONSTER_SCALE, SPRITES, heroSprite,
@@ -369,16 +369,24 @@ function laboTests() {
   T.fuseAll();  // sans doublons : ne fait rien, ne crashe pas
   ok(G.bag.weapons.length === 1 && G.bag.artifacts.length === 1, 'fuseAll sans doublon : le sac est inchangé');
 
-  /* 🔷 Lot 27 : le labo montre SUR QUI chaque artéfact est équipé (réservistes) */
+  /* 🔷 Lot 27/28 : le labo montre SUR QUI chaque arme et artéfact est équipé (réservistes) */
   const h2 = JSON.parse(JSON.stringify(G.player));
   h2.name = 'Réserve Test'; h2.emoji = '🧙';
   h2.artifacts = [{ id: 'oeil', lvl: 2 }];
+  h2.weapon = { name: 'Bâton Test', flat: 3, pct: 20, epic: false, floor: 2, spec: 'mystique', cls: 'mage', lvl: 2 };
   G.team.push(h2);
   T.resetUI();
   T.showLaboModal();
-  ok(/Artéfacts de 🧙 Réserve Test \(1\//.test(modal._html), 'labo : section « Artéfacts de X » propre à chaque héros réserviste');
+  ok(/Équipement de 🧙 Réserve Test — arme \+ artéfacts \(1\//.test(modal._html), 'labo : section « Équipement de X » propre à chaque héros réserviste');
   ok(/équipé sur 🧙 Réserve Test/.test(modal._html) && /Œil du Chaos/.test(modal._html),
     'labo : chaque artéfact de réserviste affiche son porteur à côté de lui');
+  ok(/Bâton Test/.test(modal._html) && /équipée sur 🧙 Réserve Test/.test(modal._html),
+    'labo : l\'arme d\'un réserviste affiche elle aussi son porteur (équipée sur X)');
+  /* fenêtre Équipe : arme ET artéfacts visibles sur la ligne de chaque héros */
+  T.resetUI();
+  T.showTeamModal();
+  ok(/Bâton Test/.test(modal._html) && /Œil du Chaos/.test(modal._html),
+    'équipe : la ligne du héros montre son arme et ses artéfacts');
   G.team.length = 1;
 
   T.resetUI();

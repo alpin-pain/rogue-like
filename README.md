@@ -138,9 +138,11 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 - Dans le labo, **cliquez sur une arme ou un artefact** (sac ou équipé) pour ouvrir son **menu** :
   stats, **rang/niveau étoilé (1-8)**, spécialité (armes) ou effet détaillé (artefacts), et les
   boutons **Équiper / Fusionner / Retirer** selon le cas.
-- 🔷 **Qui porte quoi ?** Le labo affiche une section d'artefacts **par héros de l'équipe** :
-  à côté de chaque artéfact, vous voyez **sur qui il est équipé** (lecture seule pour les
-  réservistes — activez-les via 👥/T pour échanger).
+- 🔷 **Qui porte quoi ?** Le labo affiche une section d'**équipement par héros de
+  l'équipe** (arme + artéfacts) : à côté de chaque arme et artéfact, vous voyez **sur qui
+  c'est équipé** (lecture seule pour les réservistes — activez-les via 👥/T pour échanger).
+  La fenêtre 👥 Équipe montre aussi, sur la ligne de chaque héros, **son arme et ses
+  artéfacts**.
 - **Bouton « ⚗ TOUT FUSIONNER »** : en un clic, il fusionne en cascade **tous les doublons du sac**
   (armes et artefacts) jusqu'au rang/niveau maximum — ex. 4 lames rang 1 → 1 lame rang 3.
   Il n'apparaît que s'il y a au moins une fusion possible, et affiche le compte.

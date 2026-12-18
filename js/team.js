@@ -81,7 +81,7 @@ function showTeamModal(){
     html+=`<p style="${actif?'color:#ffd54f':'color:#cfc7b0'}">${actif?'▶ ':''}${m.emoji} <b>${m.name}</b>
       ${m.evo? '<i style="color:#ce93d8">('+CLASSES[m.cls].name+' évolué'+(m.evoChanged? ', voie changée':'')+')</i>':'('+CLASSES[m.cls].name+')'}
       — niveau ${m.level} • ${m.hp}/${m.maxhp} PV${ko? ' — <b style="color:#ef5350">💀 KO</b>':''} • réservoir mana +${m.maxmp} • XP ${m.xp}/${xpNext(m.level)}
-      ${m.weapon? ' • 🗡 '+m.weapon.name:''} • ${m.skills.length} comp.${m.evo? (m.evoChanged? ' • 🔄 changement utilisé':' • 🔄 1 changement de voie disponible'):''}</p>`;
+      ${m.weapon? ' • 🗡 '+m.weapon.name:''}${m.artifacts.length? ' • '+m.artifacts.map(a=>{ const d=ARTIFACTS.find(x=>x.id===a.id); return d? d.emoji+' '+d.name : '🔷'; }).join(' • '):''} • ${m.skills.length} comp.${m.evo? (m.evoChanged? ' • 🔄 changement utilisé':' • 🔄 1 changement de voie disponible'):''}</p>`;
     if(!actif && !ko){
       buttons.push({label:`▶ Activer ${m.emoji} ${m.name} <span class="sub">prend la tête de l'équipe et gagne les XP</span>`,
         cb:()=>{ setActive(i); }});

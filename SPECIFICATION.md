@@ -523,7 +523,8 @@ scellé : message « Encore N monstres à vaincre ».
   bouton Activer.
 - **Onglet 👥 Équipe** (touche **T** ; Lot 27 : le bouton HUD a été retiré, la fenêtre reste
   accessible via T et les icônes d'équipe sous le Labo) : liste des membres (classe/voie, niveau,
-  PV/mana du **réservoir commun**, XP, arme, nb de compétences) ; boutons « ▶ Activer »
+  PV/mana du **réservoir commun**, XP, arme, **artefacts (emoji + nom)**,
+  nb de compétences) ; boutons « ▶ Activer »
   (échange immédiat), « ❌ Renvoyer » (interdit si équipe réduite à 1 ; si l'actif est renvoyé,
   le membre 0 prend la tête), « 🌟 Utiliser l'évolution en attente », « ✔ Fermer ».
 - **makePlayer(cls, niveau=1)** : stats de classe + croissance des niveaux (hpG/mpG par
@@ -610,10 +611,12 @@ chaque artefact (sac ou équipé) est une **entrée cliquable** qui ouvre son **
 (`showArtifactMenu`) : niveau étoilé 1-8, effet détaillé, boutons « Équiper » (choix du héros,
 2 emplacements max) / « Fusionner 2× » (si 2 exemplaires identiques en sac) / « Retirer »
 (retour au sac).
-**🔷 Porteurs visibles (Lot 27)** : le labo affiche une **section d'artefacts par héros de
-l'équipe** (« Artéfacts de X (n/2) ») — à côté de chaque artefact de réserviste, une mention
-« équipé sur X » indique **qui le porte** (lecture seule ; pour échanger, activer le héros via
-👥/T ou passer par le sac).
+**🔷 Porteurs visibles (Lot 27/28)** : le labo affiche une **section d'équipement par héros
+de l'équipe** (« Équipement de X — arme + artéfacts (n/2) ») — à côté de chaque arme
+(« équipée sur X ») et artefact (« équipé sur X ») de réserviste, une mention indique
+**qui le porte** (lecture seule ; pour échanger, activer le héros via 👥/T ou passer par le
+sac). La fenêtre 👥 Équipe liste de même, sur la ligne de chaque membre, **son arme et ses
+artefacts** (emoji + nom).
 
 **Cumul du vol de vie** (dans `damageMonster`) : épeiste 10 % + coupe 12 %×lvl + arme vampirique 10 %.
 **Déclenchement** : le vol de vie ne s'applique **qu'à la mise à mort** du monstre (coup fatal uniquement,
