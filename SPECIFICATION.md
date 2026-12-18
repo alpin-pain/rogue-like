@@ -37,7 +37,7 @@
   3. CLASSES (4)
   4. SKILLS (4 classes × 7 compétences ; le tank en a 8 avec le Gardien du Bastion)
   5. EVOLUTIONS (4 classes → 32 voies × 3 compétences)
-  6. MONSTERS (11 types) + floorPool
+  6. MONSTERS (19 types) + floorPool
   7. WEAPON_NAMES + genWeapon + WEAPON_SPECS
   8. ARTIFACTS + ARTIFACT_SLOTS + INGREDIENTS + ING_WEIGHTS + RECIPES
   9. État global G + canvas/resize
@@ -341,6 +341,19 @@ purgé par la résurrection.
 | roidemon | Roi Démon | 👑 | 140 | 20 | 110 | noire | oui | oui (noire) | soin 5 % PV max tous les 6 coups ; nova à distance ; **25 % engourdit TOUTE l'équipe 2t (actif + réservistes, KO épargnés)** |
 | fragment | Fragment du Chaos | 🔮 | 130 | 12 | 220 | noire | oui | oui (noire) | régén 2 % tous les 6 coups ; éclat à distance ×1,1 |
 | chaosgod | Dieu du Chaos | 🌌 | 380 | 13 | 9999 | esprit | oui | oui (noire) | voir §9.3 |
+| gelee | Gelée des marais | 🫧 | 26 | 4 | 14 | eau | oui | non | **division** à la mort (`onMonsterDeath`) : 2 petites gelées sur cases libres adjacentes, PV = 40 % (`GELEE_SPLIT_HP`), `split:true` (pas de seconde division, XP ×0,4) ; poussées avant le contrôle « étage nettoyé » |
+| diablotin | Diablotin incendiaire | 🔥 | 22 | 5 | 16 | feu | oui | non | **explosion** à la mort : si le héros actif est à ≤ 1 case, att ×1,5 feu + brûlure 2t |
+| harpie | Harpie | 🦅 | 30 | 6 | 20 | air | oui | oui (air) | **harcèlement** : à 2 cases (ou 60 % au contact) recule (`stepAway`) puis tire ×0,7 si possible |
+| golem | Golem de pierre | 🗿 | 95 | 8 | 34 | terre | oui | non | **peau de pierre** : dégâts `normal` ×0,5 ; n'agit qu'aux tours impairs ; tous les 3 coups massue ×1,3 + 35 % étourdit 1t |
+| sirene | Sirène des abysses | 🧜 | 50 | 9 | 38 | eau | oui | oui (eau) | **chant** tous les 5 coups, héros à 3-6 cases en vue : l'attire de ≤ 2 cases (`pullPlayer`, ni mur ni case occupée, anti coupe de coin) |
+| spectre | Spectre | 👻 | 40 | 10 | 40 | esprit | oui | oui (esprit) | **siphon d'âme** tous les 4 coups (portée +1, en vue) : −20 mana partagé ; esquive 25 % des dégâts `normal` |
+| seraphin | Séraphin déchu | 😇 | 85 | 13 | 60 | lumiere | oui | oui (lumière) | tous les 5 coups : soigne de 10 % PV max les monstres blessés à ≤ 4 cases (lui compris) |
+| hydre | Hydre | 🐍 | 160 | 15 | 100 | eau | oui | non | régén 3 %/tour **sauf si `burn`** ; au contact : 2ᵉ morsure ×0,8 |
+
+Champs propres aux monstres du lot 22 : `atype` (type des coups au corps à corps, lu par
+`meleeType` ; sinon règle historique : dragon feu, nature noire hors chevalier → noire, sinon
+normal) et `floors:[min,max]` (fenêtre d'apparition, ajoutée au pool par `floorPool`).
+Pas encore de sprite : rendu par l'emoji (tailles prévues dans `MONSTER_SCALE`).
 
 ### 9.1 Scaling (`makeMonster(type,x,y,mL,isBoss,bossNum)`)
 
@@ -426,8 +439,10 @@ mises à jour dans `draw` (utilisées aussi par le clic gauche et la transparenc
   boss n° = étage/10. **Niveaux** : n°1-3 adoucis — `mL = 1 + bossNum` (n°1=niv 2, n°2=niv 3,
   n°3=niv 4) et PV ×1,5 (au lieu de ×2) ; n°4+ : `mL = niveau actif + 2`, PV ×2.
 - **Étage 150** : Dieu du Chaos en (25,25), `mL = niveau actif + 5`.
-- `floorPool(f)` : f<6 goblin · f<18 orc · f<30 orc+goblin · f<60 +dragon,squelette ·
-  f<90 +liche,chevalier · f<120 +demon · f<144 +granddemon · f<150 roidemon · 150 rien.
+- `floorPool(f)` = `basePool(f)` : f<6 goblin · f<18 orc · f<30 orc+goblin · f<60 +dragon,squelette ·
+  f<90 +liche,chevalier · f<120 +demon · f<144 +granddemon · f<150 roidemon · 150 rien ;
+  **plus** chaque monstre dont `floors` contient f (gelée 6-30, diablotin 12-60, harpie 18-60,
+  golem 30-90, sirène 45-120, spectre 60-120, séraphin 90-143, hydre 120-149).
 
 **Anti-blocage** : étages 1-149, tous les 15 tours, si < 4 monstres et qu'un **boss vivant**
 est présent → 1 monstre errant du pool apparaît à ≥ 15 cases du joueur (source d'XP).
@@ -614,14 +629,14 @@ les malus restent sur leur porteur et **tiquent même en réserve** (§19).
 
 | statut | effet | source / suppression |
 |---|---|---|
-| burn | 4 % PV max par tour | Dragons, arme… ; cleanse/purifie |
+| burn | 4 % PV max par tour | Dragons, explosion du Diablotin, arme… ; cleanse/purifie |
 | poison | 3 % PV max par tour | Liche (30 %) ; purifie |
 | curse | dégâts infligés ×0,75 | Démon (tous les 5 coups) ; cleanse/purifie |
 | def | dégâts subis ×0,5 (**×0,4 et 6t via le Mur de Pierre du tank**) | sorts/potions Bouclier |
 | rage | dégâts infligés ×1,3 (**×1,5 et 6t via le Cri de Guerre du tank**) — s'applique aux attaques de base ET aux sorts | Cri de Guerre, Philtre de Furie |
 | rng | **portée d'attaque +`floor(bpow.rng)`** (Cri de Guerre du tank : **+0,5/niveau de compétence** aux AUTRES héros, 6t — 1 case réelle tous les 2 niveaux) | Cri de Guerre du tank |
 | dodge | esquive le prochain coup (consommé) | Riposte/Esquive |
-| stun | **le prochain tour est perdu** (toute action → endTurn) | Orc (25 % sur charge) |
+| stun | **le prochain tour est perdu** (toute action → endTurn) | Orc (25 % sur charge), Golem (35 % sur massue) |
 | slow | n'agit qu'un tour sur deux (tours impairs) | Roi Démon nova (25 %, **équipe entière**) |
 
 **Buffs NON CUMULABLES** (`applyBuff`) : relancer le même buff rafraîchit la durée (la plus

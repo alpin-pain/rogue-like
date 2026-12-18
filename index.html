@@ -539,11 +539,24 @@ const MONSTERS = {
   roidemon:   {name:'Roi Démon',           emoji:'👑', hp:140, atk:20, xp:110, nat:'noire',  melee:true,  ranged:true, rtype:'noire',  ability:'Nova du chaos & soin'},
   fragment:   {name:'Fragment du Chaos',   emoji:'🔮', hp:130, atk:12, xp:220, nat:'noire',  melee:true,  ranged:true, rtype:'noire',  ability:'Éclat du chaos, régénération'},
   chaosgod:   {name:'Dieu du Chaos',       emoji:'🌌', hp:380, atk:13, xp:9999,nat:'esprit', melee:true,  ranged:true, rtype:'noire',  ability:'Toutes les capacités, portée 5'},
+  /* ---- Lot 22 : natures jusque-là absentes (eau, air, lumière) et nouveaux
+     comportements. `atype` = type des coups au corps à corps (sinon règle historique
+     de monsterMeleeAttack) ; `floors` = [premier, dernier] étage d'apparition. ---- */
+  gelee:      {name:'Gelée des marais',    emoji:'🫧', hp:26,  atk:4,  xp:14,  nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[6,30],    ability:'Division à la mort (2 petites gelées)'},
+  diablotin:  {name:'Diablotin incendiaire',emoji:'🔥',hp:22,  atk:5,  xp:16,  nat:'feu',    melee:true,  ranged:false, atype:'feu',    floors:[12,60],   ability:'Explose à sa mort (feu + brûlure, 1 case)'},
+  harpie:     {name:'Harpie',              emoji:'🦅', hp:30,  atk:6,  xp:20,  nat:'air',    melee:true,  ranged:true, rtype:'air',    atype:'air',    floors:[18,60],   ability:'Harcèlement : recule et tire de loin'},
+  golem:      {name:'Golem de pierre',     emoji:'🗿', hp:95,  atk:8,  xp:34,  nat:'terre',  melee:true,  ranged:false, atype:'terre',  floors:[30,90],   ability:'Peau de pierre (-50% dégâts normaux), lent, coup étourdissant'},
+  sirene:     {name:'Sirène des abysses',  emoji:'🧜', hp:50,  atk:9,  xp:38,  nat:'eau',    melee:true,  ranged:true, rtype:'eau',    atype:'eau',    floors:[45,120],  ability:'Chant : attire le héros de 2 cases'},
+  spectre:    {name:'Spectre',             emoji:'👻', hp:40,  atk:10, xp:40,  nat:'esprit', melee:true,  ranged:true, rtype:'esprit', atype:'esprit', floors:[60,120],  ability:'Siphon d\'âme (-20 mana), esquive 25% des coups normaux'},
+  seraphin:   {name:'Séraphin déchu',      emoji:'😇', hp:85,  atk:13, xp:60,  nat:'lumiere',melee:true,  ranged:true, rtype:'lumiere',atype:'lumiere',floors:[90,143],  ability:'Soigne les monstres proches (10% PV)'},
+  hydre:      {name:'Hydre',               emoji:'🐍', hp:160, atk:15, xp:100, nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[120,149], ability:'Deux attaques par tour, régénère sauf si elle brûle'},
 };
+/* petite gelée issue d'une division : mêmes données que la gelée, nom et taille propres */
+const GELEE_SPLIT_HP=0.4;
 
 /* Quel type de monstre peut apparaître par étage (un seul type par étage)
    Progression compressée sur 150 étages (au lieu de 250) */
-function floorPool(f){
+function basePool(f){
   if (f<=0)   return [];
   if (f<6)    return ['goblin'];
   if (f<18)   return ['orc'];
@@ -554,6 +567,15 @@ function floorPool(f){
   if (f<144)  return ['orc','goblin','dragon','squelette','liche','chevalier','demon','granddemon'];
   if (f<150)  return ['roidemon'];
   return [];
+}
+/* + les monstres à fenêtre d'étages (champ `floors`) */
+function floorPool(f){
+  const pool=basePool(f);
+  for(const k in MONSTERS){
+    const r=MONSTERS[k].floors;
+    if(r && f>=r[0] && f<=r[1]) pool.push(k);
+  }
+  return pool;
 }
 </script>
 <script>
@@ -765,6 +787,9 @@ const WALL_ZOOM=2;                        // agrandissement : l'image couvre un 
 const MONSTER_SCALE={
   goblin:0.9, orc:1.35, squelette:1.05, chevalier:1.45, dragon:1.8, liche:1.25,
   demon:1.35, granddemon:1.9, roidemon:2.2, fragment:1.5, chaosgod:3.2,
+  /* Lot 22 : pas encore de sprite (repli emoji) — tailles prévues pour les futurs sprites */
+  gelee:0.8, diablotin:0.8, harpie:1.1, golem:1.6, sirene:1.3, spectre:1.2,
+  seraphin:1.6, hydre:2.2,
 };
 
 const SPRITES={};                          // clé → canvas prêt à dessiner (fond retiré)
@@ -1036,6 +1061,8 @@ const MONSTER_WEIGHT={
   chevalier:1.8, liche:1.8, demon:1.8,
   dragon:2.2, granddemon:3, roidemon:3.5,
   fragment:1, chaosgod:1,
+  gelee:0.8, diablotin:1, harpie:1.2, golem:2, sirene:1.8, spectre:1.6,
+  seraphin:2.2, hydre:3.5,
 };
 
 /* 📏 ESPACEMENT : au plus 3 monstres par zone de 10 cases (chebyshev). Le contrôle
@@ -2177,6 +2204,15 @@ function dropArtifact(m){
   floatText(m.x,m.y,'⭐','#ffd54f');
 }
 function damageMonster(m, amount, type, ignoreType, srcName){
+  /* 👻 Spectre : esquive 25% des coups normaux (physiques) */
+  if(m.type==='spectre' && type==='normal' && rnd(100)<25){
+    floatText(m.x,m.y,'ESQUIVE','#80cbc4');
+    log(`👻 ${m.name} devient intangible : le coup le traverse !`,'#80cbc4');
+    m.active=true;
+    return 0;
+  }
+  /* 🗿 Golem : peau de pierre, -50% aux dégâts normaux */
+  if(m.type==='golem' && type==='normal') amount=Math.max(1,Math.round(amount*0.5));
   if(m.statuses.shield>0){
     const absorbed=Math.min(m.statuses.shield,amount);
     m.statuses.shield-=absorbed; amount-=absorbed;
@@ -2234,7 +2270,7 @@ function killMonster(m){
       maxhp:Math.max(6,Math.round(m.maxhp*0.6)), atk:Math.max(2,Math.round(m.atk*0.6))};
   }
   /* XP plus rare (équilibre : montée de niveau ralentie) */
-  const xp=Math.max(5, Math.round(m.def.xp*(1+m.mL*0.09)*(m.isBoss?3:1)));
+  const xp=Math.max(5, Math.round(m.def.xp*(1+m.mL*0.09)*(m.isBoss?3:1)*(m.split?GELEE_SPLIT_HP:1)));  // petite gelée : XP réduite
   log(`☠ ${m.name} (niv ${m.mL}) vaincu ! +${xp} XP`, '#9ccc65');
   floatText(m.x,m.y,'☠','#9ccc65');
   /* butin : ingrédients (~35%) et artefacts (~6%) ; Fragments = garantie */
@@ -2255,6 +2291,7 @@ function killMonster(m){
     }
     if(m.type==='chaosgod'){ winGame(); }
   }
+  onMonsterDeath(m);
   gainXp(xp);
   /* étage entièrement nettoyé → le portail s'ouvre */
   if(G.monsters.length===0 && G.floor<150 && G.state!=='win' && G.state!=='dead'){
@@ -2262,6 +2299,32 @@ function killMonster(m){
     log('🔓 ÉTAGE NETTOYÉ ! Le portail est ouvert — rejoignez-le pour descendre.','#ce93d8');
     const p=G.player;
     G.arrow={dx:G.exit.x-p.x, dy:G.exit.y-p.y, dist:cheb(G.exit,p), life:1.4, color:'#ce93d8'};
+  }
+}
+/* effets à la mort (Lot 22) — appelés AVANT le contrôle « étage nettoyé » :
+   les petites gelées gardent le portail scellé */
+function onMonsterDeath(m){
+  if(m.type==='gelee' && !m.split){             // 🫧 division
+    const spots=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]
+      .map(v=>[m.x+v[0],m.y+v[1]]).filter(v=>isWalkable(v[0],v[1]));
+    let n=0;
+    for(const s of spots.slice(0,2)){
+      const g=makeMonster('gelee',s[0],s[1],m.mL,false);
+      g.split=true; g.name='Petite gelée'; g.active=true;
+      g.hp=g.maxhp=Math.max(1,Math.round(m.maxhp*GELEE_SPLIT_HP));
+      G.monsters.push(g); n++;
+    }
+    if(n){ log(`🫧 ${m.name} se divise en ${n} petite${n>1?'s':''} gelée${n>1?'s':''} !`,'#4fc3f7'); floatText(m.x,m.y,'DIVISION','#4fc3f7'); }
+  }
+  if(m.type==='diablotin'){                     // 🔥 explosion
+    addAnim({kind:'ring', x0:m.x, y0:m.y, x1:m.x, y1:m.y, color:TYPE_INFO.feu.color});
+    floatText(m.x,m.y,'💥','#ff7043');
+    const p=G.player;
+    if(p && p.hp>0 && cheb(m,p)<=1){
+      log(`💥 ${m.name} explose !`,'#ff7043');
+      hurtPlayer(Math.round(m.atk*1.5),'feu','l\'explosion de '+m.name);
+      if(G.player.hp>0){ G.player.statuses.burn=2; floatText(G.player.x,G.player.y,'BRÛLURE','#ff7043'); }
+    } else log(`💥 ${m.name} explose dans le vide.`,'#8d8d99');
   }
 }
 function healPlayer(n){
@@ -2613,7 +2676,12 @@ function monsterRangedAttack(m, mult=1){
 }
 function monsterMeleeAttack(m, mult=1){
   addAnim({kind:'slash', x0:m.x, y0:m.y, x1:G.player.x, y1:G.player.y, color:'#ff5252'});
-  hurtPlayer(Math.round(m.atk*mult), m.type==='dragon'?'feu':(m.def.nat==='noire'&&m.type!=='chevalier'?'noire':'normal'), m.name);
+  hurtPlayer(Math.round(m.atk*mult), meleeType(m), m.name);
+}
+/* type des coups au corps à corps : champ `atype` du monstre, sinon règle historique */
+function meleeType(m){
+  if(m.def.atype) return m.def.atype;
+  return m.type==='dragon'?'feu':(m.def.nat==='noire'&&m.type!=='chevalier'?'noire':'normal');
 }
 const AGGRO_R=16; // rayon d'aggro (ligne de vue requise)
 function stepToward(m, tx, ty){
@@ -2627,6 +2695,39 @@ function stepToward(m, tx, ty){
     if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
   }
   return false;
+}
+/* 🦅 recule d'une case en s'éloignant de (tx,ty) ; false si acculé */
+function stepAway(m, tx, ty){
+  if(m.statuses.root>0) return false;
+  const here=cheb(m,{x:tx,y:ty});
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
+    .map(v=>({v, d:cheb({x:m.x+v[0],y:m.y+v[1]},{x:tx,y:ty})}))
+    .filter(o=>o.d>here)
+    .sort((a,b)=>b.d-a.d);
+  for(const {v:[dx,dy]} of dirs){
+    if(dx!==0 && dy!==0 && (G.map[m.y][m.x+dx]===1 || G.map[m.y+dy][m.x]===1)) continue;
+    if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
+  }
+  return false;
+}
+/* 🧜 attire le héros actif d'au plus n cases vers le monstre (jamais à travers un mur
+   ni sur une case occupée) ; renvoie le nombre de cases parcourues */
+function pullPlayer(m, n){
+  const p=G.player; let moved=0;
+  for(let k=0;k<n;k++){
+    if(cheb(p,m)<=1) break;
+    const dx=Math.sign(m.x-p.x), dy=Math.sign(m.y-p.y);
+    const opts=[[dx,dy],[dx,0],[0,dy]].filter(([a,b])=>a||b);
+    let stepped=false;
+    for(const [a,b] of opts){
+      if(a!==0 && b!==0 && (G.map[p.y][p.x+a]===1 || G.map[p.y+b][p.x]===1)) continue;
+      if(isWalkable(p.x+a,p.y+b)){ p.x+=a; p.y+=b; stepped=true; break; }
+    }
+    if(!stepped) break;
+    moved++;
+  }
+  if(moved) computeVisible();
+  return moved;
 }
 function monsterAct(m){
   const p=G.player, d=cheb(m,p);
@@ -2767,6 +2868,76 @@ function monsterAct(m){
       break;
     case 'chaosgod':
       chaosGodAct(m); return;
+    /* ---- Lot 22 ---- */
+    case 'harpie':                       // harcèlement : garde ses distances, tire de loin
+      if(d<=2 && (d===2 || rnd(100)<60) && stepAway(m,p.x,p.y)){
+        if(canShoot && cheb(m,p)>1 && los(m.x,m.y,p.x,p.y)) monsterRangedAttack(m,0.7);
+        return;
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      if(canShoot){ monsterRangedAttack(m); return; }
+      break;
+    case 'golem':                        // lent : n'agit qu'un tour sur deux
+      if(G.turn%2===0) return;
+      if(d<=1){
+        if(m.cd%3===0){
+          log('🗿 Coup de massue du Golem !','#bcaaa4');
+          monsterMeleeAttack(m,1.3);
+          if(p.hp>0 && rnd(100)<35){ p.statuses.stun=1; floatText(p.x,p.y,'ÉTOURDI','#ffd54f'); log('😵 Le coup du Golem vous étourdit : vous perdrez votre prochain tour !','#ffd54f'); }
+        } else monsterMeleeAttack(m);
+        return;
+      }
+      break;
+    case 'sirene':                       // chant : attire le héros (casse le jeu à distance)
+      if(m.cd%5===0 && d>=3 && d<=6 && los(m.x,m.y,p.x,p.y)){
+        const n=pullPlayer(m,2);
+        if(n>0){
+          log(`🧜 Chant de la Sirène : vous êtes attiré de ${n} case${n>1?'s':''} vers elle !`,'#4fc3f7');
+          floatText(p.x,p.y,'ENVOÛTÉ','#4fc3f7');
+          return;
+        }
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      if(canShoot){ monsterRangedAttack(m); return; }
+      break;
+    case 'spectre':                      // siphon d'âme : vide le mana PARTAGÉ de l'équipe
+      if(m.cd%4===0 && d<=m.range+1 && los(m.x,m.y,p.x,p.y) && G.mana>0){
+        const lost=Math.min(G.mana,20);
+        G.mana-=lost;
+        log(`👻 Siphon d'âme : le Spectre aspire ${lost} mana à l'équipe !`,'#80cbc4');
+        floatText(p.x,p.y,'-'+lost+' 💙','#80cbc4');
+        return;
+      }
+      if(canShoot && d>1){ monsterRangedAttack(m); return; }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'seraphin':{                    // soutien : soigne les monstres proches
+      const hurt=G.monsters.filter(o=>cheb(o,m)<=4 && o.hp<o.maxhp);
+      if(m.cd%5===0 && hurt.length){
+        for(const o of hurt){
+          const h=Math.round(o.maxhp*0.10);
+          o.hp=Math.min(o.maxhp,o.hp+h);
+          floatText(o.x,o.y,'+'+h,'#ffd54f');
+        }
+        log(`😇 Lumière déchue : le Séraphin soigne ${hurt.length} monstre${hurt.length>1?'s':''} !`,'#ffd54f');
+        return;
+      }
+      if(canShoot && d>1){ monsterRangedAttack(m); return; }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    }
+    case 'hydre':                        // têtes multiples + régénération (coupée par la brûlure)
+      if(m.statuses.burn<=0 && m.hp<m.maxhp){
+        const h=Math.max(1,Math.round(m.maxhp*0.03));
+        m.hp=Math.min(m.maxhp,m.hp+h);
+        floatText(m.x,m.y,'RÉGÉN','#9ccc65');
+      }
+      if(d<=1){
+        monsterMeleeAttack(m);
+        if(p.hp>0 && G.player===p && cheb(m,G.player)<=1){ log('🐍 Une autre tête de l\'Hydre frappe !','#4fc3f7'); monsterMeleeAttack(m,0.8); }
+        return;
+      }
+      break;
   }
   /* --- comportement par défaut : approcher --- */
   if(d>1 || !m.def.melee){ if(!(m.def.ranged&&d<=m.range&&los(m.x,m.y,p.x,p.y))) stepToward(m,p.x,p.y); }

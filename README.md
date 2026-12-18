@@ -216,8 +216,22 @@ trouve dessous, pour ne rien perdre de vue.
 | 60–89 | + ☠️ Liches (drain de vie, invocation, distance 3) et 🦴 Chevaliers squelettes (bouclier) |
 | 90–119 | + 😈 Démons (malédiction, distance et mêlée) |
 | 120–143 | + 👿 Grands démons (aura infernale) |
-| 144–149 | 👑 Rois démons uniquement (nova du chaos, soin) |
+| 144–149 | 👑 Rois démons (nova du chaos, soin) + 🐍 Hydres |
 | 150 | 🌌 **Le Dieu du Chaos** — toutes capacités, portée 5, invoque des démons |
+
+S'y ajoutent des monstres présents sur une **tranche d'étages** — ils apportent les natures
+**eau, air et lumière** (chaque élément a désormais une proie) et de nouvelles tactiques :
+
+| Étages | Monstre | Nature | Capacité — comment y répondre |
+|---|---|---|---|
+| 6–30 | 🫧 Gelée des marais | eau | **se divise** à sa mort en 2 petites gelées (40 % PV, XP réduite) |
+| 12–60 | 🔥 Diablotin incendiaire | feu | **explose** à sa mort : dégâts de feu + brûlure à 1 case — tuez-le à distance |
+| 18–60 | 🦅 Harpie | air | **recule** quand on l'approche et tire de loin — acculez-la |
+| 30–90 | 🗿 Golem de pierre | terre | **peau de pierre** (−50 % aux dégâts normaux), lent, coup qui étourdit — sorts élémentaires |
+| 45–120 | 🧜 Sirène des abysses | eau | **chant** : vous attire de 2 cases vers elle (jamais à travers un mur) |
+| 60–120 | 👻 Spectre | esprit | **siphon d'âme** : −20 mana partagé ; esquive 25 % des coups normaux |
+| 90–143 | 😇 Séraphin déchu | lumière | **soigne** les monstres proches (10 % PV, tous les 5 tours) — à tuer en priorité |
+| 120–149 | 🐍 Hydre | eau | **deux attaques** par tour, régénère 3 %/tour **sauf si elle brûle** |
 
 Tous les **10 étages** (10, 20, … 140), un boss **🔮 Fragment du Dieu du Chaos n°X** apparaît au milieu
 de la horde : portail ouvert uniquement après l'élimination complète de l'étage. Les **3 premiers

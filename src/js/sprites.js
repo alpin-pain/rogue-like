@@ -39,6 +39,9 @@ const WALL_ZOOM=2;                        // agrandissement : l'image couvre un 
 const MONSTER_SCALE={
   goblin:0.9, orc:1.35, squelette:1.05, chevalier:1.45, dragon:1.8, liche:1.25,
   demon:1.35, granddemon:1.9, roidemon:2.2, fragment:1.5, chaosgod:3.2,
+  /* Lot 22 : pas encore de sprite (repli emoji) — tailles prévues pour les futurs sprites */
+  gelee:0.8, diablotin:0.8, harpie:1.1, golem:1.6, sirene:1.3, spectre:1.2,
+  seraphin:1.6, hydre:2.2,
 };
 
 const SPRITES={};                          // clé → canvas prêt à dessiner (fond retiré)

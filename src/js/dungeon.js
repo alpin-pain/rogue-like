@@ -118,6 +118,8 @@ const MONSTER_WEIGHT={
   chevalier:1.8, liche:1.8, demon:1.8,
   dragon:2.2, granddemon:3, roidemon:3.5,
   fragment:1, chaosgod:1,
+  gelee:0.8, diablotin:1, harpie:1.2, golem:2, sirene:1.8, spectre:1.6,
+  seraphin:2.2, hydre:3.5,
 };
 
 /* 📏 ESPACEMENT : au plus 3 monstres par zone de 10 cases (chebyshev). Le contrôle

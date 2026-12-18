@@ -99,7 +99,12 @@ function monsterRangedAttack(m, mult=1){
 }
 function monsterMeleeAttack(m, mult=1){
   addAnim({kind:'slash', x0:m.x, y0:m.y, x1:G.player.x, y1:G.player.y, color:'#ff5252'});
-  hurtPlayer(Math.round(m.atk*mult), m.type==='dragon'?'feu':(m.def.nat==='noire'&&m.type!=='chevalier'?'noire':'normal'), m.name);
+  hurtPlayer(Math.round(m.atk*mult), meleeType(m), m.name);
+}
+/* type des coups au corps à corps : champ `atype` du monstre, sinon règle historique */
+function meleeType(m){
+  if(m.def.atype) return m.def.atype;
+  return m.type==='dragon'?'feu':(m.def.nat==='noire'&&m.type!=='chevalier'?'noire':'normal');
 }
 const AGGRO_R=16; // rayon d'aggro (ligne de vue requise)
 function stepToward(m, tx, ty){
@@ -113,6 +118,39 @@ function stepToward(m, tx, ty){
     if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
   }
   return false;
+}
+/* 🦅 recule d'une case en s'éloignant de (tx,ty) ; false si acculé */
+function stepAway(m, tx, ty){
+  if(m.statuses.root>0) return false;
+  const here=cheb(m,{x:tx,y:ty});
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
+    .map(v=>({v, d:cheb({x:m.x+v[0],y:m.y+v[1]},{x:tx,y:ty})}))
+    .filter(o=>o.d>here)
+    .sort((a,b)=>b.d-a.d);
+  for(const {v:[dx,dy]} of dirs){
+    if(dx!==0 && dy!==0 && (G.map[m.y][m.x+dx]===1 || G.map[m.y+dy][m.x]===1)) continue;
+    if(isWalkable(m.x+dx,m.y+dy)){ m.x+=dx; m.y+=dy; return true; }
+  }
+  return false;
+}
+/* 🧜 attire le héros actif d'au plus n cases vers le monstre (jamais à travers un mur
+   ni sur une case occupée) ; renvoie le nombre de cases parcourues */
+function pullPlayer(m, n){
+  const p=G.player; let moved=0;
+  for(let k=0;k<n;k++){
+    if(cheb(p,m)<=1) break;
+    const dx=Math.sign(m.x-p.x), dy=Math.sign(m.y-p.y);
+    const opts=[[dx,dy],[dx,0],[0,dy]].filter(([a,b])=>a||b);
+    let stepped=false;
+    for(const [a,b] of opts){
+      if(a!==0 && b!==0 && (G.map[p.y][p.x+a]===1 || G.map[p.y+b][p.x]===1)) continue;
+      if(isWalkable(p.x+a,p.y+b)){ p.x+=a; p.y+=b; stepped=true; break; }
+    }
+    if(!stepped) break;
+    moved++;
+  }
+  if(moved) computeVisible();
+  return moved;
 }
 function monsterAct(m){
   const p=G.player, d=cheb(m,p);
@@ -253,6 +291,76 @@ function monsterAct(m){
       break;
     case 'chaosgod':
       chaosGodAct(m); return;
+    /* ---- Lot 22 ---- */
+    case 'harpie':                       // harcèlement : garde ses distances, tire de loin
+      if(d<=2 && (d===2 || rnd(100)<60) && stepAway(m,p.x,p.y)){
+        if(canShoot && cheb(m,p)>1 && los(m.x,m.y,p.x,p.y)) monsterRangedAttack(m,0.7);
+        return;
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      if(canShoot){ monsterRangedAttack(m); return; }
+      break;
+    case 'golem':                        // lent : n'agit qu'un tour sur deux
+      if(G.turn%2===0) return;
+      if(d<=1){
+        if(m.cd%3===0){
+          log('🗿 Coup de massue du Golem !','#bcaaa4');
+          monsterMeleeAttack(m,1.3);
+          if(p.hp>0 && rnd(100)<35){ p.statuses.stun=1; floatText(p.x,p.y,'ÉTOURDI','#ffd54f'); log('😵 Le coup du Golem vous étourdit : vous perdrez votre prochain tour !','#ffd54f'); }
+        } else monsterMeleeAttack(m);
+        return;
+      }
+      break;
+    case 'sirene':                       // chant : attire le héros (casse le jeu à distance)
+      if(m.cd%5===0 && d>=3 && d<=6 && los(m.x,m.y,p.x,p.y)){
+        const n=pullPlayer(m,2);
+        if(n>0){
+          log(`🧜 Chant de la Sirène : vous êtes attiré de ${n} case${n>1?'s':''} vers elle !`,'#4fc3f7');
+          floatText(p.x,p.y,'ENVOÛTÉ','#4fc3f7');
+          return;
+        }
+      }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      if(canShoot){ monsterRangedAttack(m); return; }
+      break;
+    case 'spectre':                      // siphon d'âme : vide le mana PARTAGÉ de l'équipe
+      if(m.cd%4===0 && d<=m.range+1 && los(m.x,m.y,p.x,p.y) && G.mana>0){
+        const lost=Math.min(G.mana,20);
+        G.mana-=lost;
+        log(`👻 Siphon d'âme : le Spectre aspire ${lost} mana à l'équipe !`,'#80cbc4');
+        floatText(p.x,p.y,'-'+lost+' 💙','#80cbc4');
+        return;
+      }
+      if(canShoot && d>1){ monsterRangedAttack(m); return; }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    case 'seraphin':{                    // soutien : soigne les monstres proches
+      const hurt=G.monsters.filter(o=>cheb(o,m)<=4 && o.hp<o.maxhp);
+      if(m.cd%5===0 && hurt.length){
+        for(const o of hurt){
+          const h=Math.round(o.maxhp*0.10);
+          o.hp=Math.min(o.maxhp,o.hp+h);
+          floatText(o.x,o.y,'+'+h,'#ffd54f');
+        }
+        log(`😇 Lumière déchue : le Séraphin soigne ${hurt.length} monstre${hurt.length>1?'s':''} !`,'#ffd54f');
+        return;
+      }
+      if(canShoot && d>1){ monsterRangedAttack(m); return; }
+      if(d<=1){ monsterMeleeAttack(m); return; }
+      break;
+    }
+    case 'hydre':                        // têtes multiples + régénération (coupée par la brûlure)
+      if(m.statuses.burn<=0 && m.hp<m.maxhp){
+        const h=Math.max(1,Math.round(m.maxhp*0.03));
+        m.hp=Math.min(m.maxhp,m.hp+h);
+        floatText(m.x,m.y,'RÉGÉN','#9ccc65');
+      }
+      if(d<=1){
+        monsterMeleeAttack(m);
+        if(p.hp>0 && G.player===p && cheb(m,G.player)<=1){ log('🐍 Une autre tête de l\'Hydre frappe !','#4fc3f7'); monsterMeleeAttack(m,0.8); }
+        return;
+      }
+      break;
   }
   /* --- comportement par défaut : approcher --- */
   if(d>1 || !m.def.melee){ if(!(m.def.ranged&&d<=m.range&&los(m.x,m.y,p.x,p.y))) stepToward(m,p.x,p.y); }

@@ -39,6 +39,15 @@ function dropArtifact(m){
   floatText(m.x,m.y,'⭐','#ffd54f');
 }
 function damageMonster(m, amount, type, ignoreType, srcName){
+  /* 👻 Spectre : esquive 25% des coups normaux (physiques) */
+  if(m.type==='spectre' && type==='normal' && rnd(100)<25){
+    floatText(m.x,m.y,'ESQUIVE','#80cbc4');
+    log(`👻 ${m.name} devient intangible : le coup le traverse !`,'#80cbc4');
+    m.active=true;
+    return 0;
+  }
+  /* 🗿 Golem : peau de pierre, -50% aux dégâts normaux */
+  if(m.type==='golem' && type==='normal') amount=Math.max(1,Math.round(amount*0.5));
   if(m.statuses.shield>0){
     const absorbed=Math.min(m.statuses.shield,amount);
     m.statuses.shield-=absorbed; amount-=absorbed;
@@ -96,7 +105,7 @@ function killMonster(m){
       maxhp:Math.max(6,Math.round(m.maxhp*0.6)), atk:Math.max(2,Math.round(m.atk*0.6))};
   }
   /* XP plus rare (équilibre : montée de niveau ralentie) */
-  const xp=Math.max(5, Math.round(m.def.xp*(1+m.mL*0.09)*(m.isBoss?3:1)));
+  const xp=Math.max(5, Math.round(m.def.xp*(1+m.mL*0.09)*(m.isBoss?3:1)*(m.split?GELEE_SPLIT_HP:1)));  // petite gelée : XP réduite
   log(`☠ ${m.name} (niv ${m.mL}) vaincu ! +${xp} XP`, '#9ccc65');
   floatText(m.x,m.y,'☠','#9ccc65');
   /* butin : ingrédients (~35%) et artefacts (~6%) ; Fragments = garantie */
@@ -117,6 +126,7 @@ function killMonster(m){
     }
     if(m.type==='chaosgod'){ winGame(); }
   }
+  onMonsterDeath(m);
   gainXp(xp);
   /* étage entièrement nettoyé → le portail s'ouvre */
   if(G.monsters.length===0 && G.floor<150 && G.state!=='win' && G.state!=='dead'){
@@ -124,6 +134,32 @@ function killMonster(m){
     log('🔓 ÉTAGE NETTOYÉ ! Le portail est ouvert — rejoignez-le pour descendre.','#ce93d8');
     const p=G.player;
     G.arrow={dx:G.exit.x-p.x, dy:G.exit.y-p.y, dist:cheb(G.exit,p), life:1.4, color:'#ce93d8'};
+  }
+}
+/* effets à la mort (Lot 22) — appelés AVANT le contrôle « étage nettoyé » :
+   les petites gelées gardent le portail scellé */
+function onMonsterDeath(m){
+  if(m.type==='gelee' && !m.split){             // 🫧 division
+    const spots=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]
+      .map(v=>[m.x+v[0],m.y+v[1]]).filter(v=>isWalkable(v[0],v[1]));
+    let n=0;
+    for(const s of spots.slice(0,2)){
+      const g=makeMonster('gelee',s[0],s[1],m.mL,false);
+      g.split=true; g.name='Petite gelée'; g.active=true;
+      g.hp=g.maxhp=Math.max(1,Math.round(m.maxhp*GELEE_SPLIT_HP));
+      G.monsters.push(g); n++;
+    }
+    if(n){ log(`🫧 ${m.name} se divise en ${n} petite${n>1?'s':''} gelée${n>1?'s':''} !`,'#4fc3f7'); floatText(m.x,m.y,'DIVISION','#4fc3f7'); }
+  }
+  if(m.type==='diablotin'){                     // 🔥 explosion
+    addAnim({kind:'ring', x0:m.x, y0:m.y, x1:m.x, y1:m.y, color:TYPE_INFO.feu.color});
+    floatText(m.x,m.y,'💥','#ff7043');
+    const p=G.player;
+    if(p && p.hp>0 && cheb(m,p)<=1){
+      log(`💥 ${m.name} explose !`,'#ff7043');
+      hurtPlayer(Math.round(m.atk*1.5),'feu','l\'explosion de '+m.name);
+      if(G.player.hp>0){ G.player.statuses.burn=2; floatText(G.player.x,G.player.y,'BRÛLURE','#ff7043'); }
+    } else log(`💥 ${m.name} explose dans le vide.`,'#8d8d99');
   }
 }
 function healPlayer(n){
