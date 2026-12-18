@@ -1021,6 +1021,13 @@ function bfsStep(sx, sy, tx, ty) {
   return [cur % S - sx, ((cur / S) | 0) - sy];
 }
 
+/* diagnostics --debug : dernières lignes du journal de jeu avant la mort du bot */
+function dumpDeathCause() {
+  const lines = documentStub.getElementById('logBody')._children.map(c => c.textContent);
+  console.log('    [dbg] ── journal avant la mort ──');
+  lines.slice(-24).forEach(l => console.log('    [dbg] ' + l));
+}
+
 function playBot(clsId, maxFloor = 150, turnCap = 3000) {
   T.startGame(clsId);
   autoModals();
@@ -1028,7 +1035,7 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
   const p0 = G.player;
   while (true) {
     if (G.state === 'win') return { result: 'win', floor: G.floor, level: G.player.level, hp: Math.round(100 * G.player.hp / G.player.maxhp), team: G.team.length };
-    if (G.state === 'dead') return { result: 'dead', floor: G.floor, level: G.player.level, hp: 0, team: G.team.length };
+    if (G.state === 'dead') { if (DEBUG) dumpDeathCause(); return { result: 'dead', floor: G.floor, level: G.player.level, hp: 0, team: G.team.length }; }
     if (G.state === 'modal') { autoModals(); continue; }
     if (G.state !== 'play') return { result: 'state:' + G.state, floor: G.floor, level: G.player.level, hp: 0, team: G.team.length };
 
@@ -1047,7 +1054,7 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
     }
 
     let p = G.player;
-    if (p.hp <= 0) return { result: 'dead', floor: G.floor, level: p.level, hp: 0, team: G.team.length };
+    if (p.hp <= 0) { if (DEBUG) dumpDeathCause(); return { result: 'dead', floor: G.floor, level: p.level, hp: 0, team: G.team.length }; }
 
     /* 0a) rotation d'équipe : un héros blessé cède la tête à un coéquipier frais */
     if (G.team.length > 1 && p.hp < p.maxhp * 0.35) {
