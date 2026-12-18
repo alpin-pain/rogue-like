@@ -1,6 +1,7 @@
 # Royaumes du Chaos ⚔
 
-Un roguelike médiéval 2D jouable dans le navigateur, dans un seul fichier : `index.html`.
+Un roguelike médiéval 2D jouable dans le navigateur, dans un seul fichier : `index.html`
+(assemblé à partir de `src/`, voir [Développement](#-développement)).
 Ouvrez-le simplement avec votre navigateur (double-clic) — aucune installation nécessaire.
 
 ## But du jeu
@@ -221,8 +222,22 @@ trouve dessous, pour ne rien perdre de vue.
 | 60–89 | + ☠️ Liches (drain de vie, invocation, **distance 5**) et 🦴 Chevaliers squelettes (bouclier) |
 | 90–119 | + 😈 Démons (malédiction, distance et mêlée) |
 | 120–143 | + 👿 Grands démons (aura infernale) |
-| 144–149 | 👑 Rois démons uniquement (nova du chaos, soin) |
+| 144–149 | 👑 Rois démons (nova du chaos, soin) + 🐍 Hydres |
 | 150 | 🌌 **Le Dieu du Chaos** — toutes capacités, portée 5, invoque des démons |
+
+S'y ajoutent des monstres présents sur une **tranche d'étages** — ils apportent les natures
+**eau, air et lumière** (chaque élément a désormais une proie) et de nouvelles tactiques :
+
+| Étages | Monstre | Nature | Capacité — comment y répondre |
+|---|---|---|---|
+| 6–30 | 🫧 Gelée des marais | eau | **se divise** à sa mort en 2 petites gelées (40 % PV, XP réduite) |
+| 12–60 | 🔥 Diablotin incendiaire | feu | **explose** à sa mort : dégâts de feu + brûlure à 1 case — tuez-le à distance |
+| 18–60 | 🦅 Harpie | air | **recule** quand on l'approche et tire de loin — acculez-la |
+| 30–90 | 🗿 Golem de pierre | terre | **peau de pierre** (−50 % aux dégâts normaux), lent, coup qui étourdit — sorts élémentaires |
+| 45–120 | 🧜 Sirène des abysses | eau | **chant** : vous attire de 2 cases vers elle (jamais à travers un mur) |
+| 60–120 | 👻 Spectre | esprit | **siphon d'âme** : −20 mana partagé ; esquive 25 % des coups normaux |
+| 90–143 | 😇 Séraphin déchu | lumière | **soigne** les monstres proches (10 % PV, tous les 5 tours) — à tuer en priorité |
+| 120–149 | 🐍 Hydre | eau | **deux attaques** par tour, régénère 3 %/tour **sauf si elle brûle** |
 
 Tous les **10 étages** (10, 20, … 140), un boss **🔮 Fragment du Dieu du Chaos n°X** apparaît au milieu
 de la horde : portail ouvert uniquement après l'élimination complète de l'étage. Les **3 premiers
@@ -254,9 +269,33 @@ puissant, des monstres errants réapparaissent lentement pour vous permettre de 
   directionnelles.
 - 🖼️ Les images sont **embarquées dans le fichier `index.html`** (data URI) : le jeu marche
   en double-clic, sans dossier `images/`. Pour ajouter/remplacer une image : mettez-la dans
-  `images/`, lancez `python3 embed-sprites.py`, puis **rechargez avec Ctrl+F5** (le navigateur
+  `images/`, lancez `python3 build.py`, puis **rechargez avec Ctrl+F5** (le navigateur
   garde l'ancienne version en cache — c'est aussi la raison la plus fréquente d'un design
   « qui ne change pas »).
 - Les monstres à distance ont une portée de **3 cases** (le Dieu du Chaos : 5).
 - Les monstres vous repèrent à **16 cases** en ligne de vue et vous pourchassent — mais ils ne
   peuvent **jamais traverser les murs** : un mur reste un abri sûr.
+
+## 🛠 Développement
+`index.html` est **généré** : on ne le modifie pas à la main. Les sources sont :
+
+| Chemin | Contenu |
+|---|---|
+| `src/index.html` | la page HTML (version de développement) |
+| `src/style.css` | la feuille de style |
+| `src/loader.js` | le chargeur : liste **ordonnée** des scripts de `src/js/` |
+| `src/js/*.js` | le moteur, découpé par thème (données, état, sprites, donjon, combat, IA, rendu…) |
+| `images/` | les sprites |
+
+- **Jouer la version de développement** : ouvrez `src/index.html`. Le chargeur insère les
+  scripts dans l'ordre de sa liste. Les sprites viennent du dossier `images/` : en double-clic
+  (`file://`), le navigateur bloque le retrait du fond. Servez plutôt le dossier du projet,
+  par exemple `python3 -m http.server`, puis ouvrez `http://localhost:8000/src/`.
+- **Ajouter un script** : créez-le dans `src/js/` et ajoutez-le à la liste `FILES` de
+  `src/loader.js`, à sa place. Les fichiers partagent la portée globale : ce qu'un fichier
+  appelle **au chargement** doit être défini dans un fichier précédent.
+- **Assembler le jeu autonome** : `python3 build.py` régénère `index.html` (CSS inline,
+  un `<script>` inline par fichier, images en data URI). `python3 build.py --check` vérifie
+  qu'il est à jour.
+- **Tests** : `node test.js` (voir `node test.js --unit`, `--sim N`). Les tests portent sur
+  `index.html` : relancez `build.py` avant.

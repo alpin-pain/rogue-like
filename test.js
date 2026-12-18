@@ -2,7 +2,8 @@
 /* =========================================================================
    TESTS HEADLESS — Royaumes du Chaos
    -------------------------------------------------------------------------
-   Charge le moteur du jeu (script inline de index.html) dans un DOM factice
+   Charge le moteur du jeu (scripts inline de index.html, assemblé par
+   build.py) dans un DOM factice
    (Node + vm), puis :
      1. vérifie les mécaniques (tests unitaires, asserts) ;
      2. simule des parties complètes avec un bot par classe (équilibre).
@@ -17,11 +18,13 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-/* ---------- 1. Extraire le moteur depuis index.html ---------- */
+/* ---------- 1. Extraire le moteur depuis index.html ----------
+   Chaque <script> (un par fichier de src/js/) est exécuté SÉPARÉMENT, dans
+   l'ordre, comme le fait le navigateur : une fonction appelée au chargement
+   d'un fichier doit donc être définie dans un fichier précédent. */
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 if (!scripts.length) { console.error('✖ Aucun <script> trouvé dans index.html'); process.exit(1); }
-let code = scripts.join('\n');
 
 /* ---------- 2. DOM factice ---------- */
 const ctxAny = new Proxy(function () {}, {
@@ -82,8 +85,8 @@ const sandbox = {
 vm.createContext(sandbox);
 
 /* expose les symboles top-level du jeu pour les tests */
-code += `
-;globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INFO,
+const expose = `
+globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INFO,
   floorPool, makeMonster, manaCost, baseRange, damageMonster, startGame,
   castSkill, tryMove, endTurn, descend, monsterAt, spawnFloor, updateHUD,
   typeMult, elemBonus, cheb, healSilent, playerMelee, los, usePotion, craftPotion, setActive,
@@ -92,12 +95,17 @@ code += `
   monsterMeleeAttack, monsterRangedAttack, updateSkillbarAlpha, updateHudAlpha, showTutorial,
   HERO_SPRITES, EVO_SPRITES, EVO_ELEMENT, MONSTER_SPRITES, MONSTER_SCALE, SPRITES, heroSprite,
   SPRITE_DATA, WALL_SPRITE, applyBuff, updateBuffBar, queueMove,
+  monsterAct, killMonster, meleeType, MONSTER_WEIGHT,
   atkRange, sanitizeVitals, specVal, weaponStatLine, weaponSpecDesc, weaponFlat, weaponMult,
   get TILE(){ return T; },
   resetUI:()=>{ modalOpen=false; G.state='play'; G.modalQueue.length=0; G.afterModal=null; } };`;
 
 try {
-  vm.runInContext(code, sandbox, { filename: 'index.html<script>' });
+  for (const src of scripts) {
+    const name = (src.match(/^\/\* ---- (js\/[^ ]+) ---- \*\//m) || [, 'index.html<script>'])[1];
+    vm.runInContext(src, sandbox, { filename: name });
+  }
+  vm.runInContext(expose, sandbox, { filename: 'test.js<expose>' });
 } catch (e) {
   console.error('✖ Le moteur du jeu plante au chargement :', e);
   process.exit(1);
@@ -121,14 +129,14 @@ function unitTests() {
   eq(T.floorPool(0).length, 0, 'floorPool(0) = aucun monstre (sanctuaire)');
   eq(T.floorPool(1).join(), 'goblin', 'étages 1-5 : goblins');
   eq(T.floorPool(5).join(), 'goblin', 'étage 5 : goblins');
-  eq(T.floorPool(6).join(), 'orc', 'étage 6 : orcs');
-  eq(T.floorPool(17).join(), 'orc', 'étage 17 : orcs');
+  eq(T.floorPool(6).join(), 'orc,gelee', 'étage 6 : orcs + gelées');
+  eq(T.floorPool(17).join(), 'orc,gelee,diablotin', 'étage 17 : orcs, gelées, diablotins');
   ok(T.floorPool(30).includes('dragon') && T.floorPool(30).includes('squelette'), 'étage 30 : dragons + squelettes');
   ok(T.floorPool(60).includes('liche') && T.floorPool(60).includes('chevalier'), 'étage 60 : liches + chevaliers');
   ok(T.floorPool(90).includes('demon'), 'étage 90 : démons');
   ok(T.floorPool(120).includes('granddemon'), 'étage 120 : grands démons');
-  eq(T.floorPool(144).join(), 'roidemon', 'étages 144-149 : gauntlet rois démons');
-  eq(T.floorPool(149).join(), 'roidemon', 'étage 149 : rois démons');
+  eq(T.floorPool(144).join(), 'roidemon,hydre', 'étages 144-149 : gauntlet rois démons + hydres');
+  eq(T.floorPool(149).join(), 'roidemon,hydre', 'étage 149 : rois démons + hydres');
   eq(T.floorPool(150).length, 0, 'floorPool(150) = vide (Dieu du Chaos géré à part)');
 
   console.log('\n── Tests unitaires : PV et dégâts des monstres (×1.3) ──');
@@ -1336,6 +1344,110 @@ function simTests(runs) {
 const args = process.argv.slice(2);
 const unitOnly = args.includes('--unit');
 const DEBUG = args.includes('--debug');
+/* ---------- Tests : nouveaux monstres (Lot 22) ---------- */
+function monsterTests() {
+  console.log('\n── Tests : nouveaux monstres (gelée, diablotin, harpie, golem, sirène, spectre, séraphin, hydre) ──');
+  const NEW = ['gelee', 'diablotin', 'harpie', 'golem', 'sirene', 'spectre', 'seraphin', 'hydre'];
+  const flat = () => Array.from({ length: 50 }, () => Array(50).fill(0));
+  const seen = () => Array.from({ length: 50 }, () => Array(50).fill(true));
+  const setup = () => {
+    T.startGame('tank'); T.resetUI();
+    G.map = flat(); G.vis = seen(); G.explored = seen(); G.monsters = []; G.minions = [];
+    G.exit = { x: 1, y: 1 }; G.exitLocked = true;
+    const p = G.player; p.x = 25; p.y = 25; p.statuses.dodge = 0;
+    p.hp = p.maxhp = 100000;
+    return p;
+  };
+  const spawn = (type, x, y) => { const m = T.makeMonster(type, x, y, 1, false); m.active = true; G.monsters.push(m); return m; };
+
+  /* données */
+  for (const k of NEW) {
+    const d = T.MONSTERS[k];
+    ok(d && d.floors && d.floors[0] <= d.floors[1], `${k} : fenêtre d'étages définie (${d.floors})`);
+    ok(!!T.TYPE_INFO[d.nat] && !!T.TYPE_INFO[d.atype], `${k} : nature et type d'attaque valides (${d.nat}/${d.atype})`);
+    ok(!d.ranged || !!T.TYPE_INFO[d.rtype], `${k} : type du tir valide`);
+    ok(T.MONSTER_WEIGHT[k] > 0, `${k} : poids de bande défini`);
+  }
+  for (const nat of ['eau', 'air', 'lumiere'])
+    ok(Object.values(T.MONSTERS).some(d => d.nat === nat), `nature « ${nat} » présente dans le bestiaire`);
+  ok(T.floorPool(25).includes('harpie') && T.floorPool(25).includes('gelee'), 'étage 25 : harpies et gelées');
+  ok(!T.floorPool(31).includes('gelee'), 'étage 31 : plus de gelées');
+  ok(!T.floorPool(144).includes('seraphin'), 'étage 144 : séraphins exclus du gauntlet final');
+  let p = setup();
+  eq(T.meleeType(spawn('harpie', 1, 1)), 'air', 'harpie : coups de type air');
+  eq(T.meleeType(spawn('orc', 2, 2)), 'normal', 'orc : règle historique conservée (normal)');
+  eq(T.meleeType(spawn('dragon', 3, 3)), 'feu', 'dragon : règle historique conservée (feu)');
+
+  /* 🫧 gelée : division, portail scellé, XP réduite, pas de seconde division */
+  p = setup();
+  let g = spawn('gelee', 30, 30);
+  T.killMonster(g);
+  let kids = G.monsters.filter(m => m.type === 'gelee');
+  eq(kids.length, 2, 'gelée : se divise en 2 petites gelées à sa mort');
+  ok(kids.every(k => k.split && k.maxhp === Math.round(g.maxhp * 0.4)), 'petites gelées : 40 % des PV, marquées divisées');
+  ok(G.exitLocked, 'gelée divisée : le portail reste scellé');
+  T.killMonster(kids[0]);
+  eq(G.monsters.filter(m => m.type === 'gelee').length, 1, 'petite gelée : ne se divise pas à nouveau');
+
+  /* 🔥 diablotin : explosion à 1 case */
+  p = setup();
+  let hp0 = p.hp;
+  T.killMonster(spawn('diablotin', 26, 25));
+  ok(p.hp < hp0 && p.statuses.burn > 0, 'diablotin adjacent : l\'explosion blesse et brûle');
+  p = setup(); p.statuses.burn = 0; hp0 = p.hp;
+  T.killMonster(spawn('diablotin', 29, 25));
+  ok(p.hp === hp0 && !p.statuses.burn, 'diablotin à distance : explosion sans effet');
+
+  /* 🦅 harpie : recule quand on s'approche */
+  p = setup();
+  let h = spawn('harpie', 27, 25);
+  T.monsterAct(h);
+  ok(Math.max(Math.abs(h.x - p.x), Math.abs(h.y - p.y)) > 2, 'harpie à 2 cases : recule');
+
+  /* 🗿 golem : peau de pierre */
+  p = setup();
+  let gol = spawn('golem', 30, 30), gob = spawn('goblin', 32, 32);
+  gol.hp = gol.maxhp = gob.hp = gob.maxhp = 1000;
+  T.damageMonster(gol, 100, 'normal'); T.damageMonster(gob, 100, 'normal');
+  eq(1000 - gol.hp, 50, 'golem : dégâts normaux divisés par 2');
+  gol.hp = 1000; T.damageMonster(gol, 100, 'air');
+  ok(1000 - gol.hp > 100, 'golem : le vent reste super efficace (pas de réduction)');
+
+  /* 🧜 sirène : attire le héros */
+  p = setup();
+  let sir = spawn('sirene', 30, 25); sir.cd = 4;            // cd → 5 : chant
+  T.monsterAct(sir);
+  eq(p.x, 27, 'sirène : le chant attire le héros de 2 cases');
+  p = setup();
+  G.map[25][26] = 1; G.map[24][26] = 1; G.map[26][26] = 1;  // mur entre les deux
+  sir = spawn('sirene', 29, 25); sir.cd = 4;
+  T.monsterAct(sir);
+  eq(p.x, 25, 'sirène : le chant n\'attire jamais à travers un mur');
+
+  /* 👻 spectre : siphon du mana partagé */
+  p = setup();
+  G.mana = 50;
+  let sp = spawn('spectre', 28, 25); sp.cd = 3;             // cd → 4 : siphon
+  T.monsterAct(sp);
+  eq(G.mana, 30, 'spectre : le siphon retire 20 mana au réservoir partagé');
+
+  /* 😇 séraphin : soigne les monstres proches */
+  p = setup();
+  let ser = spawn('seraphin', 35, 35), ally = spawn('orc', 36, 36);
+  ally.hp = 1; ser.cd = 4;
+  T.monsterAct(ser);
+  ok(ally.hp > 1, 'séraphin : soigne un monstre proche');
+
+  /* 🐍 hydre : régénère, sauf si elle brûle */
+  p = setup();
+  let hy = spawn('hydre', 40, 40);
+  hy.hp = 100; T.monsterAct(hy);
+  ok(hy.hp > 100, 'hydre : régénère');
+  hy.hp = 100; hy.statuses.burn = 2; T.monsterAct(hy);
+  eq(hy.hp, 100, 'hydre brûlée : pas de régénération');
+  T.resetUI();
+}
+
 const runs = (() => { const i = args.indexOf('--sim'); return i >= 0 ? Math.max(1, parseInt(args[i + 1], 10) || 1) : 1; })();
 
 console.log('⚔ ROYAUMES DU CHAOS — tests headless (moteur chargé depuis index.html)');
@@ -1351,6 +1463,7 @@ tutoTests();
 keyboardTests();
 featureTests();
 spriteTests();
+monsterTests();
 if (!unitOnly) simTests(runs);
 
 console.log(`\n════════════════════════════════════════
