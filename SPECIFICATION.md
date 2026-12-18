@@ -355,7 +355,7 @@ purgé par la résurrection.
 | harpie | Harpie | 🦅 | 30 | 3 | 20 | air | oui | oui (air) | **harcèlement** : à 2 cases (ou 60 % au contact) recule (`stepAway`) puis tire ×0,7 si possible |
 | golem | Golem de pierre | 🗿 | 95 | 4 | 34 | terre | oui | non | **peau de pierre** : dégâts `normal` ×0,5 ; n'agit qu'aux tours impairs ; tous les 3 coups massue ×1,3 + 35 % étourdit 1t |
 | sirene | Sirène des abysses | 🧜 | 50 | 5 | 38 | eau | oui | oui (eau) | **chant** tous les 5 coups, héros à 3-6 cases en vue : l'attire de ≤ 2 cases (`pullPlayer`, ni mur ni case occupée, anti coupe de coin) ; **nage dans les lacs** (sans chanter ni tirer en nageant) |
-| spectre | Spectre | 👻 | 40 | 5 | 40 | esprit | oui | oui (esprit) | **siphon d'âme** tous les 4 coups (portée +1, en vue) : −20 mana partagé ; esquive 25 % des dégâts `normal` |
+| spectre | Spectre | 👻 | 50 | 5 | 40 | esprit | oui | oui (esprit) | **siphon d'âme** tous les 4 coups (portée +1, en vue) : −20 mana partagé ; esquive 25 % des dégâts `normal` (Lot 28 : PV +25 %) |
 | seraphin | Séraphin déchu | 😇 | 85 | 7 | 60 | lumiere | oui | oui (lumière) | tous les 5 coups : soigne de 10 % PV max les monstres blessés à ≤ 4 cases (lui compris) |
 | hydre | Hydre | 🐍 | 160 | 8 | 100 | eau | oui | non | régén 3 %/tour **sauf si `burn`** ; au contact : 2ᵉ morsure ×0,8 ; **nage dans les lacs** |
 

@@ -20,7 +20,7 @@ const MONSTERS = {
   harpie:     {name:'Harpie',              emoji:'🦅', hp:30,  atk:3,  xp:20,  nat:'air',    melee:true,  ranged:true, rtype:'air',    atype:'air',    floors:[18,60],   ability:'Harcèlement : recule et tire de loin'},
   golem:      {name:'Golem de pierre',     emoji:'🗿', hp:95,  atk:4,  xp:34,  nat:'terre',  melee:true,  ranged:false, atype:'terre',  floors:[30,90],   ability:'Peau de pierre (-50% dégâts normaux), lent, coup étourdissant'},
   sirene:     {name:'Sirène des abysses',  emoji:'🧜', hp:50,  atk:5,  xp:38,  nat:'eau',    melee:true,  ranged:true, rtype:'eau',    atype:'eau',    floors:[45,120],  ability:'Chant : attire le héros de 2 cases'},
-  spectre:    {name:'Spectre',             emoji:'👻', hp:40,  atk:5,  xp:40,  nat:'esprit', melee:true,  ranged:true, rtype:'esprit', atype:'esprit', floors:[60,120],  ability:'Siphon d\'âme (-20 mana), esquive 25% des coups normaux'},
+  spectre:    {name:'Spectre',             emoji:'👻', hp:50,  atk:5,  xp:40,  nat:'esprit', melee:true,  ranged:true, rtype:'esprit', atype:'esprit', floors:[60,120],  ability:'Siphon d\'âme (-20 mana), esquive 25% des coups normaux'},
   seraphin:   {name:'Séraphin déchu',      emoji:'😇', hp:85,  atk:7,  xp:60,  nat:'lumiere',melee:true,  ranged:true, rtype:'lumiere',atype:'lumiere',floors:[90,143],  ability:'Soigne les monstres proches (10% PV)'},
   hydre:      {name:'Hydre',               emoji:'🐍', hp:160, atk:8,  xp:100, nat:'eau',    melee:true,  ranged:false, atype:'eau',    floors:[120,149], ability:'Deux attaques par tour, régénère sauf si elle brûle'},
 };
