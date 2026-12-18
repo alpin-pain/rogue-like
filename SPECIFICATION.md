@@ -90,6 +90,7 @@ const G = {
   potions:{},                     // potions fabriquées (id recette → nombre)
   guardian:null, guardTurns:0,        // 🛡 Gardien du Bastion (tank) : redirige les dégâts (non sauvegardé)
   pendingMove:null,                   // ⏩ avance différée [dx,dy] : exécutée à la FIN du tour (non sauvegardée)
+  lastCast:null,                      // 🥾 {turn, cost} du dernier sort → surcoût +50% si déplacement combiné (non sauvegardé)
   potUsed:0,                          // 🧪 potions bues cet étage (max 3, hors Résurrection)
   monsters:[], map:null, explored:null, exit:null, exitLocked:false,
   pendingLevels:0, floats:[], keys:{},
@@ -139,7 +140,7 @@ los(x0,y0,x1,y1) : Bresenham ; renvoie false si un mur (map=1) est traversé
 | id | nom | emoji | PV | mana | +PV/niv | +mana/niv | att base | passif |
 |---|---|---|---|---|---|---|---|---|
 | mage | Mage | 🧙 | 70 | 60 | 12 | 8 | 6 | — |
-| tank | Tank | 🛡️ | 135 | 25 | 18 | 4 | 8 | — |
+| tank | Tank | 🛡️ | 165 | 25 | 20 | 4 | 8 | — |
 | epeiste | Épeiste | ⚔️ | 100 | 40 | 14 | 6 | 10 | vole 10 % des dégâts du coup fatal (annulé si le monstre se relève) |
 | archer | Archer | 🏹 | 85 | 50 | 12 | 7 | 8 | +1 mana par tour |
 
@@ -334,7 +335,7 @@ purgé par la résurrection.
 | orc | Orc | 👹 | 38 | 7 | 18 | terre | oui | non | charge furieuse ×1,5 tous les 3 coups + **25 % étourdit le joueur 1t** |
 | squelette | Squelette | 💀 | 32 | 6 | 20 | noire | oui | oui (normal) | réanimation 1× à 40 % PV (annule le vol de vie du coup fatal) |
 | dragon | Dragon | 🐉 | 65 | 10 | 35 | feu | oui | oui (feu) | souffle : brûlure joueur 2t |
-| liche | Liche | ☠️ | 48 | 11 | 40 | noire | non | oui (noire) | **drain : se soigne d'1/3 des dégâts infligés** ; **30 % poison joueur 3t** ; invoque squelette (≤2 invocations, tous les 6 coups) |
+| liche | Liche | ☠️ | 48 | 11 | 40 | noire | non | oui (noire) | **attaque à distance 5** (les autres tirailleurs : 3 ; Dieu du Chaos : 5) ; **drain : se soigne d'1/3 des dégâts infligés** ; **30 % poison joueur 3t** ; invoque squelette (≤2 invocations, tous les 6 coups) |
 | chevalier | Chevalier Squelette | 🦴 | 75 | 9 | 32 | noire | oui | non | bouclier 20 % PV max tous les 4 coups |
 | demon | Démon | 😈 | 58 | 12 | 45 | noire | oui | oui (noire) | malédiction 3t (−25 % dégâts joueur) tous les 5 coups |
 | granddemon | Grand Démon | 👿 | 115 | 16 | 75 | noire | oui | oui (noire) | aura infernale (att ×0,4 feu) + attaque en mêlée |
@@ -363,7 +364,7 @@ hp   = round(base.hp × 1.3 × hpF × bossMult)   // ×1.3 : monstres plus rési
        bossMult = 1 (normal) · chaosgod ×1,5 · Fragment ×2
        ⚠ exception : Fragments n°1-3 ×1,5 (premiers bosses adoucis, joueur solo/petite équipe)
 atk  = round(base.atk × 1.3 × (chaosgod ? 1+0.06*(mL-1) : atkF))   // ×1.3 : monstres plus offensifs
-range = chaosgod ? 5 : 3
+range = (chaosgod || liche) ? 5 : 3      // ☠️ la Liche attaque de plus loin (5)
 statuts : {burn:0, slow:0, root:0, stun:0, shield:0} ; flags : revived, cd, summons, active
 nom du Fragment boss : 'Fragment du Dieu du Chaos n°X' (X = floor/10)
 ```
@@ -520,14 +521,17 @@ rang** fusionnent en une arme de rang +1 (`fuseWeapons`). Chaque rang au-dessus 
 et pct par `wLvlMult(w) = 1 + 0,2×(lvl−1)` (×2,4 au rang 8). La fusion conserve la spécialité du
 premier exemplaire (le préfixe épique fait partie du nom : les épiques ne fusionnent qu'entre eux).
 
-**Spécialités d'arme** (une par arme, effets réels) :
+**Spécialités d'arme** (une par arme, effets réels — **base au rang 1, évolutifs ×`wLvlMult(w)`
+comme flat/pct, +20 % par rang au-dessus de 1, ×2,4 au rang 8** ; `specVal(w, base)` =
+base×`wLvlMult`, `weaponSpecDesc(w)` affiche l'effet et son **pourcentage réel** sous chaque
+arme — `weaponStatLine`, menu d'arme, labo, HUD `#weaponLine`, butin `offerWeapon`) :
 | id | nom | effet exact |
 |---|---|---|
-| vampirique | 🩸 Vampirique | +10 % des dégâts infligés soignés (tout dégât du héros actif) |
-| brulante | 🔥 Brûlante | attaques **au corps à corps** appliquent burn 2t à la cible |
-| lourde | ⚖️ Lourde | bonus d'attaque de base (flat) ×1,5 |
-| mystique | 🔮 Mystique | ×1,10 aux dégâts des compétences |
-| protectrice | 🛡️ Protectrice | ×0,9 aux dégâts subis |
+| vampirique | 🩸 Vampirique | vole `specVal(w,10)` % des dégâts infligés (tout dégât du héros actif ; 10 % au rang 1) |
+| brulante | 🔥 Brûlante | attaques **au corps à corps** appliquent burn `specVal(w,2)` tours à la cible (2t au rang 1) |
+| lourde | ⚖️ Lourde | bonus d'attaque de base (flat) ×(1+`specVal(w,50)`/100) (×1,5 au rang 1 → ×2,2 au rang 8) |
+| mystique | 🔮 Mystique | ×(1+`specVal(w,10)`/100) aux dégâts des compétences (×1,10 au rang 1 → ×1,24 au rang 8) |
+| protectrice | 🛡️ Protectrice | ×(1−`specVal(w,10)`/100) aux dégâts subis (×0,9 au rang 1 → ×0,76 au rang 8) |
 
 **Inventaire** : l'arme de fin d'étage (`offerWeapon`, à chaque descente) **rejoint le sac**
 (`G.bag.weapons`) avec deux choix : « ⚔ Équiper maintenant » (`equipWeapon` : l'arme actuelle
@@ -665,23 +669,35 @@ PV ≤ 0 → `gameOver()`.
 
 ```
 wLvlMult(w)  = 1 + 0,2×(lvl−1)                        (armes : ×2,4 au niveau 8)
-weaponMult() = (1 + pct×wLvlMult/100) × (arme mystique ? 1,10) × (artefact oeil ? 1+0,20×lvl)
-weaponFlat() = round(flat×wLvlMult) × (arme lourde ? 1,5)
+weaponMult() = (1 + pct×wLvlMult/100) × (arme mystique ? 1+specVal(w,10)/100 : 1) × (artefact oeil ? 1+0,20×lvl)
+weaponFlat() = round(flat×wLvlMult) × (arme lourde ? 1+specVal(w,50)/100 : 1)
 playerAtk()  = round((atk + niveau + weaponFlat + 8×lvl(griffe)) × (rage?1,3) × (curse?0,75))
 skillDmg(sk) = round((dmg + niveau×1,6) × (1 + 0,25×up) × weaponMult × (curse?0,75))
 dégâts sur monstre = max(1, round(montant × typeMult(type, nature))) [pierce : mult=1]
 ```
 Corps à corps = marcher sur un monstre (`playerMelee`). **Attaque de base au clic gauche**
 (`handleCanvasClick` sur le canvas) : clic sur un monstre **visible** avec LOS, à portée
-`baseRange(p)` (mage/archer 5, épeiste 3, tank 2, 🎯 Sniper 7, 🤠 Cowboy 3) → `playerMelee` (dégâts = `playerAtk()`,
+`atkRange(p)` = `baseRange(p)` (mage/archer 5, épeiste 3, tank 2, 🎯 Sniper 7, 🤠 Cowboy 3)
+**🤝 portée portée à 5 pour TOUS si un mage ou un archer VIT dans l'équipe** (`G.team.some`,
+hp > 0 ; les sorts ne sont pas concernés — seul `baseRange` reste leur plafond d'affichage)
+→ `playerMelee` (dégâts = `playerAtk()`,
 **0 mana**, tour consommé, regard tourné vers la cible) ; hors de portée/invisible → refus
-sans consommer le tour. L'arme 🔥 Brûlante n'enflamme la cible qu'**au contact** (cheb ≤ 1).
+sans consommer le tour. **Atténuation d'allonge** : un héros actif **ni mage ni archer**
+inflige **−50 % de dégâts au-delà de 3 cases** (cheb > 3 dans `playerMelee`, floatText
+« -50% PORTÉE »). L'arme 🔥 Brûlante n'enflamme la cible qu'**au contact** (cheb ≤ 1).
 Lancer un sort ou se déplacer
 déclenche `endTurn()`.
 
 ## 19. Fin de tour (`endTurn`) — séquence exacte
 
 1. `turn++`
+1bis. **⏩ Avance différée** (`G.pendingMove` → `execPendingMove`, avant les sbires) : le pas
+   programmé s'exécute après l'action du tour — mur/monstre/bord → bloqué (message, file vidée) ;
+   **🥾 surcoût de déplacement combiné** : si un sort a été lancé dans le MÊME tour
+   (`G.lastCast={turn, cost}` posé par `castSkill`, tour correspondant), l'avance coûte
+   **+50 % du mana du sort** (arrondi au-dessus) — **avance annulée** si le réservoir ne
+   suffit pas (le sort, lui, a été payé) ; annulée si anchor ; portail ouvert → `descend()`
+   et fin du tour (`'exit'`). `G.lastCast` est remis à zéro au changement d'étage.
 2. **Sbires** (Nécromancien) : chaque sbire vivant joue (`actMinion`) ; puis ttl−1
    (≤0 → dissolution) et morts au combat → `removeMinion`.
 3. Chaque monstre vivant joue (`monsterAct` : peut frapper un sbire adjacent si le joueur
@@ -764,16 +780,21 @@ ids de compétences recherchés dans le pool (base + évolution), rangs bornés 
 [0,max] (**0 = héros KO**, réanimable — le héros actif sauvegardé KO cède la tête au premier
 vivant), étage borné [0,150], niveaux bornés [1,8], ids d'artefacts connus, ≤ 4 membres.
 `reviveReady` (0 si absent : potion utilisable immédiatement).
+**Cohérence PV/mana** (`sanitizeVitals`, appelée par `loadGame` AVANT le clamp de `syncMana`) :
+des valeurs incohérentes (PV/mana négatifs, NaN, supérieurs aux maxima — fichier édité ou
+corrompu) sont réparées aux **valeurs théoriques** = 70 % des maxima (un `maxhp` cassé est
+recalculé : classe + niveaux + évolution + artefact Cœur). Un héros à 0 PV reste valide
+(KO réanimable). Message « 🔧 Sauvegarde réparée : N valeur(s) » au journal si réparation.
 Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
 
 ## 23. Interface & raccourcis
 
 | entrée | action |
 |---|---|
-| ZQSD / WASD / Flèches | déplacement / attaque au contact |
-| **clic gauche (canvas)** | attaque de base 0 mana sur le monstre cliqué (portée de la classe) |
+| ZQSD / WASD / Flèches | déplacement / attaque au contact — insensible à la casse (Caps Lock/Shift : `e.key` est passé en minuscules avant consultation de `KEYMAP`, sinon un `e.key` majuscule laissait le héros immobile) |
+| **clic gauche (canvas)** | attaque de base 0 mana sur le monstre cliqué (portée de la classe ; 🤝 5 cases pour tous si un mage/archer vit dans l'équipe, −50 % dégâts au-delà de 3 cases pour les non-mage/archer) |
 | 1-8 | compétence (cible auto la plus proche visible à portée) |
-| Shift + direction | **⏩ avance différée** (`queueMove`) : la direction est mise en file (`G.pendingMove`, badge `#pmBadge` en haut au milieu) et le déplacement s'exécute à la FIN du tour via `execPendingMove`, juste après l'action (attaque/sort/déplacement/attente) — frapper puis reculer d'une case dans le même tour. Shift+même direction = annulation. Bloquée par mur/monstre/bord (message, tour consommé) ; annulée si Position de tir (anchor) ; si elle mène au portail ouvert, `descend()` prend le relais et le tour s'interrompt ; vidée au changement d'étage ; non sauvegardée |
+| Shift + direction | **⏩ avance différée** (`queueMove`) : la direction est mise en file (`G.pendingMove`, badge `#pmBadge` en haut au milieu) et le déplacement s'exécute à la FIN du tour via `execPendingMove`, juste après l'action (attaque/sort/déplacement/attente) — frapper puis reculer d'une case dans le même tour. Shift+même direction = annulation ; la répétition automatique (`e.repeat`, touche maintenue) est ignorée pour ne pas osciller entre armement et annulation. Bloquée par mur/monstre/bord (message, tour consommé) ; annulée si Position de tir (anchor) ; **🥾 sort + déplacement dans le même tour = +50 % du mana du sort (arrondi au-dessus, `G.lastCast`) — avance annulée si le mana manque** ; si elle mène au portail ouvert, `descend()` prend le relais et le tour s'interrompt ; vidée au changement d'étage ; non sauvegardée |
 | Espace | attendre un tour |
 | T | onglet 👥 Équipe |
 | souris | **icônes d'équipe** (HUD, sous 🧪) : changer de héros actif |

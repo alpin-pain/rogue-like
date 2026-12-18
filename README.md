@@ -10,9 +10,9 @@ Descendre les **150 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 ## Commandes
 | Touche | Action |
 |---|---|
-| ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) |
-| **Shift + direction** | **⏩ Avance différée** : programme un pas qui s'exécute **à la fin du tour, après votre action** — frappez (ou lancez un sort) puis reculez d'une case **dans le même tour**. Un badge en haut au milieu de l'écran vous la rappelle ; Shift + même direction pour annuler |
-| **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée du héros : mage/archer 5 cases, épeiste 3, tank 2 • 🎯 Sniper **7** • 🤠 Cowboy **3** |
+| ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) — insensible à Caps Lock |
+| **Shift + direction** | **⏩ Avance différée** : programme un pas qui s'exécute **à la fin du tour, après votre action** — frappez (ou lancez un sort) puis reculez d'une case **dans le même tour**. Un badge en haut au milieu de l'écran vous la rappelle ; Shift + même direction pour annuler (maintenir la touche n'annule rien : la répétition est ignorée). 🥾 **Sort + déplacement dans le même tour = +50 % du mana du sort** (attaque à 8 de mana → 4 de plus) ; si le mana manque, l'avance est annulée |
+| **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée du héros : mage/archer 5 cases, épeiste 3, tank 2 • 🎯 Sniper **7** • 🤠 Cowboy **3** • 🤝 **5 cases pour tous** si un mage/archer vit dans l'équipe (hors mage/archer : **−50 % de dégâts au-delà de 3 cases**) |
 | 1 à 8 | Lancer une compétence (cible automatiquement l'ennemi visible le plus proche à portée) |
 | Espace | Attendre un tour |
 | T | Onglet 👥 Équipe (héros actif, recrues, renvoi, évolutions) |
@@ -39,10 +39,13 @@ tutoriel en **4 pages** rappelle l'objectif, les contrôles, la progression (arm
 - La sauvegarde survit à une défaite : elle sert de point de contrôle au début de l'étage courant.
 - Fichiers de sauvegarde partageables : envoyez le `.json` à un ami, il pourra charger votre partie.
 - Les anciennes sauvegardes (héros solo, avec ou sans équipe) sont **automatiquement converties**.
+- **Cohérence au chargement** : des PV/mana incohérents (négatifs, supérieurs aux maxima — fichier
+  édité ou corrompu) sont automatiquement **réparés aux valeurs théoriques** (70 % des maxima) ;
+  un message « 🔧 Sauvegarde réparée » l'indique dans le journal.
 
 ## Les quatre classes (équilibrées, styles différents)
 - 🧙 **Mage** — fragile, mais sorts puissants à distance et énormes réserves de mana (60) ; longue portée 5.
-- 🛡️ **Tank** — muraille : murs de pierre, soins, dégâts modérés ; **très peu de mana (25)**, portée max 2.
+- 🛡️ **Tank** — muraille : murs de pierre, soins, dégâts modérés ; **très peu de mana (25)**, portée max 2, gros gisement de PV (165 de base, +20/niveau).
 - ⚔️ **Épeiste** — dégâts rapides au corps à corps, esquive, *passif : vole 10 % des dégâts du coup fatal uniquement (annulé si le monstre se relève, réduit de moitié si un ennemi est à ≤ 3 cases)* ; mana restreint (40), portée max 3.
 - 🏹 **Archer** — flèches jusqu'à 5 cases, esquive ; *passif : +1 mana par tour*. Mana 50.
   - 🎯 **Sniper** (évolution) — tireur d'élite : **toutes ses attaques à 7 cases** (Camouflage : 5)
@@ -123,6 +126,9 @@ Chaque compétence affiche sa **spécialité** sous sa ligne d'amélioration :
 - **Armes** : chaque arme de fin d'étage a une **spécialité** — 🩸 Vampirique (vole 10 % des
   dégâts), 🔥 Brûlante (enflamme au contact), ⚖️ Lourde (+50 % bonus d'attaque),
   🔮 Mystique (+10 % dégâts des sorts), 🛡️ Protectrice (−10 % dégâts subis).
+  L'effet et son **pourcentage exact s'affichent sous chaque arme** (butin, labo, menus, HUD) et
+  **montent avec le rang** : +20 % d'effet par rang au-dessus de 1 (🩸 Vampirique rang 8 → vole
+  24 % des dégâts ; 🛡️ Protectrice rang 8 → −24 % subis).
 
 ## ⚗ Fusions (menus d'objets du 🧪 Labo)
 - Dans le labo, **cliquez sur une arme ou un artefact** (sac ou équipé) pour ouvrir son **menu** :
@@ -213,7 +219,7 @@ trouve dessous, pour ne rien perdre de vue.
 | 6–17 | 👹 Orcs (charge furieuse) |
 | 18–29 | 👹 Orcs + 👺 Goblins |
 | 30–59 | + 🐉 Dragons (souffle brûlant) et 💀 Squelettes (réanimation, attaque à distance 3) |
-| 60–89 | + ☠️ Liches (drain de vie, invocation, distance 3) et 🦴 Chevaliers squelettes (bouclier) |
+| 60–89 | + ☠️ Liches (drain de vie, invocation, **distance 5**) et 🦴 Chevaliers squelettes (bouclier) |
 | 90–119 | + 😈 Démons (malédiction, distance et mêlée) |
 | 120–143 | + 👿 Grands démons (aura infernale) |
 | 144–149 | 👑 Rois démons (nova du chaos, soin) + 🐍 Hydres |

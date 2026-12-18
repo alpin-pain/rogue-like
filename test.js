@@ -58,10 +58,12 @@ function mkEl(tag = 'div') {
   return el;
 }
 const elems = new Map();
+const docListeners = {};   // handlers document capturés (ex : keydown) → tests du vrai handler clavier
 const documentStub = {
   getElementById: id => { if (!elems.has(id)) elems.set(id, mkEl()); return elems.get(id); },
   createElement: t => mkEl(t),
-  addEventListener() {}, removeEventListener() {},
+  addEventListener(t, f) { (docListeners[t] || (docListeners[t] = [])).push(f); },
+  removeEventListener(t, f) { const a = docListeners[t]; if (a) { const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); } },
   body: mkEl('body'),
 };
 const sandbox = {
@@ -94,6 +96,7 @@ globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INF
   HERO_SPRITES, EVO_SPRITES, EVO_ELEMENT, MONSTER_SPRITES, MONSTER_SCALE, SPRITES, heroSprite,
   SPRITE_DATA, WALL_SPRITE, applyBuff, updateBuffBar, queueMove,
   monsterAct, killMonster, meleeType, MONSTER_WEIGHT,
+  atkRange, sanitizeVitals, specVal, weaponStatLine, weaponSpecDesc, weaponFlat, weaponMult,
   get TILE(){ return T; },
   resetUI:()=>{ modalOpen=false; G.state='play'; G.modalQueue.length=0; G.afterModal=null; } };`;
 
@@ -108,6 +111,9 @@ try {
   process.exit(1);
 }
 const T = sandbox.__T, G = T.G;
+
+/* envoie un événement clavier au VRAI handler keydown du jeu (capturé par le stub) */
+function key(e) { for (const f of docListeners.keydown || []) f({ key: e.key, shiftKey: !!e.shiftKey, repeat: !!e.repeat, preventDefault() {} }); }
 
 /* ---------- 3. Mini framework d'asserts ---------- */
 let passed = 0, failed = 0;
@@ -1127,6 +1133,186 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
   }
 }
 
+/* ---------- Tests : vrai handler clavier (keydown capturé par le stub) ----------
+   Régression du bug « héros bloqué après une avance différée bloquée par un mur » :
+   le moteur était sain, la cause était la couche clavier —
+   1) Caps Lock : e.key en MAJUSCULES n'était reconnu que par la branche
+      Shift+direction (fallback minuscule), pas par le déplacement normal ;
+   2) auto-repeat : maintenir Shift+direction oscillait armement/annulation. */
+function keyboardTests() {
+  console.log('\n── Tests : clavier réel — Caps Lock, auto-repeat, blocage mur ──');
+  T.startGame('mage');
+  T.resetUI();
+  const p = G.player;
+  G.monsters = []; G.minions = [];
+  G.exit = { x: 1, y: 1 }; G.exitLocked = true;      // jamais adjacent au héros
+  const sx = p.x, sy = p.y;
+  G.map[sy][sx + 1] = 1;                              // mur à droite
+  G.map[sy][sx - 1] = 0; G.map[sy + 1][sx] = 0; G.map[sy - 1][sx] = 0;
+
+  /* rapport initial : Shift+direction vers un mur, tour passé (Espace), puis déplacement */
+  key({ key: 'D', shiftKey: true });
+  ok(G.pendingMove && G.pendingMove[0] === 1 && G.pendingMove[1] === 0, 'Shift+D (e.key majuscule) : avance différée armée');
+  G.turn = 0;
+  key({ key: ' ' });
+  ok(!G.pendingMove, 'avance différée bloquée par le mur : file vidée à la fin du tour');
+  ok(p.x === sx && p.y === sy, 'le héros reste sur place (mur)');
+  key({ key: 's' });
+  ok(p.x === sx && p.y === sy + 1, 'après le blocage mur : le héros peut toujours se déplacer');
+  p.x = sx; p.y = sy;
+
+  /* Caps Lock : touche MAJUSCULE sans Shift → le déplacement normal doit marcher */
+  key({ key: 'S' });
+  ok(p.x === sx && p.y === sy + 1, 'Caps Lock (e.key majuscule, sans Shift) : déplacement normal fonctionnel');
+  p.x = sx; p.y = sy;
+  key({ key: 'ArrowDown' });
+  ok(p.y === sy + 1, 'flèches : déplacement normal intact');
+  p.x = sx; p.y = sy;
+
+  /* bump mur : silencieux, aucun tour consommé (design conservé) */
+  const t0 = G.turn;
+  key({ key: 'd' });
+  ok(p.x === sx && p.y === sy && G.turn === t0, 'mur : ni déplacement ni tour consommé (silencieux, par design)');
+
+  /* auto-repeat : maintenir Shift+direction n'oscille pas armement/annulation */
+  key({ key: 'z', shiftKey: true });
+  key({ key: 'z', shiftKey: true, repeat: true });
+  ok(G.pendingMove && G.pendingMove[1] === -1, 'auto-repeat de Shift+direction : l\'avance reste armée');
+  key({ key: 'z', shiftKey: true });
+  ok(!G.pendingMove, 'Shift+direction (frappe nette) : l\'annulation par re-frappe fonctionne toujours');
+  key({ key: 'ArrowUp', shiftKey: true });
+  ok(G.pendingMove && G.pendingMove[1] === -1, 'Shift+flèche : avance différée armée');
+  G.pendingMove = null;
+  T.resetUI();
+}
+
+/* ---------- Tests : Lot 22 — Liche à 5 cases, spécialités d'armes évolutives,
+   surcoût de mana sort+déplacement, réparation de sauvegarde, portée partagée ---------- */
+function featureTests() {
+  console.log('\n── Tests : Liche, spécialités évolutives, surcoût mana, sauvegarde, portée partagée ──');
+  const flat = () => Array.from({ length: 50 }, () => Array(50).fill(0));
+  const seen = () => Array.from({ length: 50 }, () => Array(50).fill(true));
+  const mkMon = (x, y, type = 'goblin') => ({ type, def: T.MONSTERS[type], name: T.MONSTERS[type].name,
+    emoji: T.MONSTERS[type].emoji, x, y, hp: 500, maxhp: 500, atk: 1, range: 1, mL: 1,
+    statuses: { burn: 0, slow: 0, root: 0, stun: 99, shield: 0 }, revived: false, cd: 0,
+    summons: 0, active: false, isBoss: false });
+
+  /* ---- Liche : attaque de plus loin (5 cases, comme le mage/archer) ---- */
+  eq(T.makeMonster('liche', 5, 5, 1).range, 5, 'Liche : portée d\'attaque à distance 5 (au lieu de 3)');
+  eq(T.makeMonster('goblin', 5, 5, 1).range, 3, 'Goblin : portée inchangée (3)');
+  eq(T.makeMonster('chaosgod', 5, 5, 30).range, 5, 'Dieu du Chaos : portée inchangée (5)');
+
+  /* ---- spécialités d'armes : effets ÉVOLUTIFS avec le rang + % affiché ---- */
+  const wVamp1 = { name: 'Lame Test', flat: 10, pct: 20, lvl: 1, spec: 'vampirique' };
+  const wVamp6 = { name: 'Lame Test', flat: 10, pct: 20, lvl: 6, spec: 'vampirique' };
+  ok(/vole 10%/.test(T.weaponSpecDesc(wVamp1)), 'vampirique rang 1 : « vole 10% des dégâts » affiché');
+  ok(/vole 20%/.test(T.weaponSpecDesc(wVamp6)), 'vampirique rang 6 (x2,0) : « vole 20% des dégâts » affiché');
+  ok(T.specVal(wVamp6, 10) === 20, 'specVal : mise à l\'échelle par le rang (10 -> 20 au rang 6)');
+  ok(/Vampirique : vole/.test(T.weaponStatLine(wVamp1)), 'weaponStatLine : effet + pourcentage visibles sous l\'arme');
+  T.startGame('epeiste'); T.resetUI();
+  const ep = G.player;
+  ep.weapon = { name: 'Lourde Test', flat: 10, pct: 0, lvl: 6, spec: 'lourde' };
+  eq(T.weaponFlat(), 40, 'arme Lourde rang 6 : flat 10 -> 40 (x2 puis x(1+50%x2))');
+  ep.weapon = { name: 'Mystique Test', flat: 0, pct: 0, lvl: 6, spec: 'mystique' };
+  eq(T.weaponMult(), 1.2, 'arme Mystique rang 6 : +20% dégâts sorts (au lieu de +10%)');
+  /* Protectrice rang 6 : -20% dégâts subis */
+  T.startGame('tank'); T.resetUI();
+  const tk = G.player;
+  tk.weapon = { name: 'Bouclier Test', flat: 0, pct: 0, lvl: 6, spec: 'protectrice' };
+  tk.hp = tk.maxhp;
+  T.hurtPlayer(40);
+  eq(tk.maxhp - tk.hp, 32, 'arme Protectrice rang 6 : 40 dgts -> 32 subis (-20% évolutif)');
+  /* Brûlante rang 6 : brûlure 4 tours au contact (au lieu de 2) */
+  T.startGame('epeiste'); T.resetUI();
+  const ep2 = G.player;
+  G.map = flat(); G.vis = seen(); G.monsters = [];
+  G.exit = { x: 1, y: 1 }; G.exitLocked = true;
+  ep2.weapon = { name: 'Ardente Test', flat: 0, pct: 0, lvl: 6, spec: 'brulante' };
+  const foe = mkMon(ep2.x + 1, ep2.y);
+  G.monsters.push(foe);
+  T.playerMelee(foe);
+  eq(foe.statuses.burn, 4, 'arme Brûlante rang 6 : brûlure 4 tours au contact (au lieu de 2)');
+
+  /* ---- surcoût de mana : sort + avance différée dans le même tour ---- */
+  T.startGame('mage'); T.resetUI();
+  const mg = G.player;
+  G.map = flat(); G.vis = seen(); G.exit = { x: 1, y: 1 }; G.exitLocked = true;
+  const sx = mg.x, sy = mg.y;
+  G.monsters = [mkMon(sx + 2, sy)];
+  G.mana = 60; G.turn = 0;                 // tour 0 -> endTurn au tour 1 (impair) : pas de régén de mana
+  T.queueMove(0, 1);                       // avance différée armée vers le bas
+  T.castSkill(0);                          // Boule de Feu (8 mana) -> endTurn -> avance + surcoût
+  ok(mg.x === sx && mg.y === sy + 1, 'surcoût payé : le héros se déplace bien après le sort');
+  eq(G.mana, 48, 'sort 8 mana + surcoût 4 (50%) : 60 -> 48');
+  ok(G.lastCast && G.lastCast.cost === 8, 'G.lastCast trace le sort du tour (coût 8)');
+  /* mana insuffisant pour le surcoût -> avance ANNULÉE */
+  G.monsters = [mkMon(sx + 2, sy)];
+  mg.x = sx; mg.y = sy;
+  G.mana = 8; G.turn = 2;                  // tour pair -> endTurn au tour 3 (impair) : pas de régén
+  T.queueMove(0, 1);
+  T.castSkill(0);                          // les 8 mana partent dans le sort...
+  ok(mg.x === sx && mg.y === sy, 'surcoût insuffisant : l\'avance est annulée (héros immobile)');
+  eq(G.mana, 0, 'le sort a bien été payé (8), le surcoût de 4 n\'a pu l\'être');
+  ok(!G.pendingMove, 'avance annulée : file vidée');
+
+  /* ---- réparation de sauvegarde : valeurs théoriques (70% des maxima) ---- */
+  const team = [
+    { cls: 'mage', level: 3, maxhp: NaN, hp: 9999, artifacts: [] },   // maxhp cassé + PV > max
+    { cls: 'tank', level: 2, maxhp: 100, hp: -5, artifacts: [] },     // PV négatifs
+    { cls: 'epeiste', level: 2, maxhp: 100, hp: 50, artifacts: [] },  // cohérent -> intact
+  ];
+  const rep = T.sanitizeVitals(team, 99999, 100);
+  eq(team[0].maxhp, 94, 'maxhp cassé : recalculé (mage niv 3 = 70+12x2)');
+  eq(team[0].hp, 66, 'PV > max : réparés à 70% du max théorique (66)');
+  eq(team[1].hp, 70, 'PV négatifs : réparés à 70% (70)');
+  eq(team[2].hp, 50, 'héros cohérent : PV intacts');
+  eq(rep.mana, 70, 'mana > max : réparé à 70% du réservoir (70)');
+  eq(rep.repaired, 3, '3 valeurs réparées (2 PV + 1 mana)');
+  const okRep = T.sanitizeVitals([{ cls: 'mage', level: 1, maxhp: 70, hp: 70, artifacts: [] }], 30, 60);
+  eq(okRep.repaired, 0, 'sauvegarde saine : aucune réparation');
+
+  /* ---- portée d'attaque de base partagée + atténuation -50% ---- */
+  T.startGame('tank'); T.resetUI();
+  const tk2 = G.player;
+  G.map = flat(); G.vis = seen(); G.exit = { x: 1, y: 1 }; G.exitLocked = true;
+  G.team = [tk2];
+  eq(T.atkRange(tk2), 2, 'tank seul : portée d\'attaque de base 2');
+  G.team = [tk2, { cls: 'mage', hp: 10 }];
+  eq(T.atkRange(tk2), 5, 'un mage VIT dans l\'équipe : le tank frappe à 5 cases');
+  G.team = [tk2, { cls: 'mage', hp: 0 }];
+  eq(T.atkRange(tk2), 2, 'le mage est KO : le partage ne s\'applique plus');
+  /* atténuation : tank (non-mage) à 4 cases -> -50% ; à 1 case -> dégâts pleins */
+  G.team = [tk2, { cls: 'mage', hp: 10 }];
+  G.monsters = [];
+  const loin = mkMon(tk2.x + 4, tk2.y), pres = mkMon(tk2.x + 1, tk2.y);
+  G.monsters.push(loin, pres);
+  T.playerMelee(loin);
+  const dLoin = 500 - loin.hp;
+  T.playerMelee(pres);
+  const dPres = 500 - pres.hp;
+  eq(dLoin, Math.round(dPres / 2), 'tank à 4 cases : dégâts moitié (même attaque, -50% portée)');
+  ok(dPres > dLoin, 'au contact, le même tank frappe deux fois plus fort');
+  /* le mage, lui, ne subit pas d'atténuation à distance */
+  T.startGame('mage'); T.resetUI();
+  const mg2 = G.player;
+  G.map = flat(); G.vis = seen(); G.exit = { x: 1, y: 1 }; G.exitLocked = true;
+  G.team = [mg2]; G.monsters = [];
+  const loinM = mkMon(mg2.x + 4, mg2.y), presM = mkMon(mg2.x + 1, mg2.y);
+  G.monsters.push(loinM, presM);
+  T.playerMelee(loinM);
+  const dLoinM = 500 - loinM.hp;
+  T.playerMelee(presM);
+  const dPresM = 500 - presM.hp;
+  eq(dLoinM, dPresM, 'mage à 4 cases : aucune atténuation (dégâts pleins)');
+
+  /* ---- 🛡 buff PV du Tank (Lot 23) : 165 de base, +20/niveau ---- */
+  eq(T.CLASSES.tank.hp, 165, 'Tank : 165 PV de base (au lieu de 135)');
+  eq(T.CLASSES.tank.hpG, 20, 'Tank : +20 PV par niveau (au lieu de 18)');
+  T.startGame('tank'); T.resetUI();
+  eq(G.player.maxhp, 165, 'Tank niveau 1 : 165 PV effectifs');
+  T.resetUI();
+}
+
 function simTests(runs) {
   console.log(`\n── Simulation : ${runs} partie(s) par classe, bot automatique (150 étages max) ──`);
   const classes = ['mage', 'tank', 'epeiste', 'archer'];
@@ -1274,6 +1460,8 @@ laboTests();
 vignetteTests();
 animTests();
 tutoTests();
+keyboardTests();
+featureTests();
 spriteTests();
 monsterTests();
 if (!unitOnly) simTests(runs);

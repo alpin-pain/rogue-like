@@ -299,7 +299,7 @@ function elemBonus(p, nat, atkType){
 const CLASSES = {
   mage:   { name:'Mage',    emoji:'🧙', hp:70,  mp:60, hpG:12, mpG:8, atk:6,
             desc:"Fragile mais dévastateur à distance. Vastes réserves de mana." },
-  tank:   { name:'Tank',    emoji:'🛡️', hp:135, mp:25, hpG:18, mpG:4, atk:8,
+  tank:   { name:'Tank',    emoji:'🛡️', hp:165, mp:25, hpG:20, mpG:4, atk:8,
             desc:"Muraille vivante. Frappes lourdes et sorts défensifs. Très peu de mana." },
   epeiste:{ name:'Épeiste', emoji:'⚔️', hp:100, mp:40, hpG:14, mpG:6, atk:10,
             desc:"Bretteur équilibré : dégâts rapides au corps à corps, esquive et lame de vent. Passif : vole 10% des dégâts, uniquement à la mise à mort de l'ennemi." },
@@ -608,9 +608,24 @@ function wLvlMult(w){ return w? 1 + 0.2*((w.lvl||1)-1) : 1; }
 function lvlTag(l){ return `(niv ${l||1}/${MAXFUSE})`; }
 /* rang d'une arme (1 à 8) : affichage étoilé */
 function wRankTag(w){ const L=w? (w.lvl||1) : 1; return `rang ${L}/${MAXFUSE} ${'★'.repeat(L)}${'☆'.repeat(MAXFUSE-L)}`; }
+/* ---------- Effets des spécialités : ÉVOLUTIFS avec le rang de l'arme ----------
+   Comme l'attaque et le bonus sorts, l'effet monte de +20% par rang au-dessus
+   du rang 1 (rang 8 = ×2,4). `weaponSpecDesc` affiche le pourcentage réel. */
+function specVal(w, base){ return base*wLvlMult(w); }
+function weaponSpecDesc(w){
+  const ws=weaponSpecOf(w); if(!ws) return '';
+  switch(ws.id){
+    case 'vampirique':  return `vole ${Math.round(specVal(w,10))}% des dégâts infligés en PV`;
+    case 'brulante':    return `enflamme la cible au corps à corps (${Math.round(specVal(w,2))} tours)`;
+    case 'lourde':      return `+${Math.round(specVal(w,50))}% de bonus d'attaque de base supplémentaires`;
+    case 'mystique':    return `+${Math.round(specVal(w,10))}% dégâts des compétences`;
+    case 'protectrice': return `-${Math.round(specVal(w,10))}% dégâts subis`;
+  }
+  return ws.desc;
+}
 function weaponStatLine(w){
   const lm=wLvlMult(w), ws=weaponSpecOf(w);
-  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts • RANG ${w.lvl||1}/${MAXFUSE} • ${ws? ws.emoji+' '+ws.name:''}`;
+  return `+${Math.round(w.flat*lm)} att • +${Math.round(w.pct*lm)}% sorts • RANG ${w.lvl||1}/${MAXFUSE} • ${ws? ws.emoji+' '+ws.name+' : '+weaponSpecDesc(w) : ''}`;
 }
 
 /* ---------- Spécialités d'armes (une par arme générée) ---------- */
@@ -702,6 +717,7 @@ const G = {
   reviveReady:0,                             // 🕯️ étage à partir duquel la Potion de Résurrection est réutilisable
   guardian:null, guardTurns:0,               // 🛡 Gardien du Bastion (tank) : prend les dégâts à la place des héros
   pendingMove:null,                          // ⏩ avance différée : [dx,dy] exécuté à la FIN du tour, après l'action
+  lastCast:null,                            // 🥾 {turn, cost} du dernier sort lancé → surcoût de déplacement combiné
   potUsed:0,                                 // 🧪 potions bues cet étage (max 3, hors Résurrection)
   monsters:[],
   map:null, explored:null, exit:null, exitLocked:false,
@@ -1047,7 +1063,7 @@ function makeMonster(type, x, y, mL, isBoss, bossNum){
   return {
     type, def:d, name, emoji:d.emoji, x, y, mL, isBoss:!!isBoss,
     hp, maxhp:hp, atk:Math.round(d.atk*1.3*(type==='chaosgod' ? 1+0.06*(mL-1) : atkF)),
-    range: type==='chaosgod'?5:3,
+    range: (type==='chaosgod' || type==='liche')? 5 : 3,   // ☠️ la Liche frappe de plus loin (5 cases)
     statuses:{burn:0,slow:0,root:0,stun:0,shield:0},
     revived:false, cd:0, summons:0, active:false,
   };
@@ -1106,6 +1122,7 @@ function spawnFloor(){
   G.minions=[];          // les sbires du Nécromancien ne suivent pas au changement d'étage
   G.exitLocked=false;
   G.pendingMove=null; updatePendingBadge();   // ⏩ l'avance différée ne survit pas au changement d'étage
+  G.lastCast=null;                            // 🥾 le surcoût de déplacement combiné non plus
   G.potUsed=0;                                // 🧪 3 potions max par étage : compteur remis à zéro
 
   // Boss : Fragment du Dieu du Chaos tous les 10 étages (10 → 140)
@@ -1300,14 +1317,14 @@ function syncMana(){
 function weaponMult(){
   const p=G.player;
   let m = 1 + (p.weapon? (p.weapon.pct*wLvlMult(p.weapon))/100 : 0);
-  if(p.weapon && p.weapon.spec==='mystique') m*=1.10;   // arme Mystique
+  if(p.weapon && p.weapon.spec==='mystique') m*=1+specVal(p.weapon,10)/100;   // arme Mystique (évolutive avec le rang)
   if(hasArtifact(p,'oeil')) m*= 1 + 0.20*artifactLvl(p,'oeil'); // artefact Œil du Chaos
   return m;
 }
 function weaponFlat(){
   const p=G.player;
   let f = p.weapon? Math.round(p.weapon.flat*wLvlMult(p.weapon)) : 0;
-  if(p.weapon && p.weapon.spec==='lourde') f=Math.round(f*1.5); // arme Lourde
+  if(p.weapon && p.weapon.spec==='lourde') f=Math.round(f*(1+specVal(p.weapon,50)/100)); // arme Lourde (évolutive avec le rang)
   return f;
 }
 const MAXUP = 5; // rangs max d'amélioration par compétence (+25% chacun)
@@ -1335,6 +1352,15 @@ function baseRange(p){
   /* 🏹 buff de portée (Cri de Guerre du tank) : +0,5 case par niveau de compétence —
      1 case réelle gagnée tous les 2 niveaux (arrondi vers le bas), non cumulable */
   if(p.statuses && p.statuses.rng>0 && p.bpow && p.bpow.rng>0) r+=Math.floor(p.bpow.rng);
+  return r;
+}
+/* 🤝 portée de l'ATTAQUE DE BASE : si un mage ou un archer VIT dans l'équipe, tous
+   les héros peuvent frapper aussi loin qu'eux (5 cases) — mais un héros qui n'est
+   ni mage ni archer n'a pas leur allonge : -50% de dégâts au-delà de 3 cases
+   (atténuation appliquée dans playerMelee). Les sorts ne sont pas concernés. */
+function atkRange(p){
+  let r=baseRange(p);
+  if(G.team && G.team.some(m=>m.hp>0 && (m.cls==='mage' || m.cls==='archer'))) r=Math.max(r,5);
   return r;
 }
 /* rayon de vision : le 🎯 Sniper voit plus loin (12 cases au lieu de 9) */
@@ -1679,7 +1705,7 @@ function offerWeapon(){
     Elle rejoint votre sac — à équiper maintenant, ou à équiper/fusionner plus tard dans le 🧪 Labo (touche P) :</p>
     <p style="font-size:16px;color:#ffd54f">${w.name} <i>(${CLASSES[p.cls].name})</i></p>
     <p>+${w.flat} attaque de base &nbsp;•&nbsp; +${w.pct}% dégâts des compétences</p>
-    <p style="color:#ce93d8">Spécialité : ${ws.emoji} <b>${ws.name}</b> — ${ws.desc}</p>`,
+    <p style="color:#ce93d8">Spécialité : ${ws.emoji} <b>${ws.name}</b> — ${weaponSpecDesc(w)}</p>`,
     [
       {label:'⚔ Équiper cette arme maintenant <span class="sub">votre arme actuelle part dans le sac</span>', cb:()=>{ equipWeapon(G.team.indexOf(p), w); }},
       {label:'🎒 Ranger dans le sac <span class="sub">à équiper ou fusionner plus tard via le 🧪 Labo</span>', cb:()=>{ log('🎒 '+w.name+' rangée dans le sac (🧪 Labo pour l\'équiper ou la fusionner).','#8d8d99'); }},
@@ -2249,7 +2275,7 @@ function damageMonster(m, amount, type, ignoreType, srcName){
         let steal=0;
         if(G.player.cls==='epeiste') steal+=0.10;
         if(hasArtifact(G.player,'coupe')) steal+=0.12*artifactLvl(G.player,'coupe');
-        if(G.player.weapon && G.player.weapon.spec==='vampirique') steal+=0.10;
+        if(G.player.weapon && G.player.weapon.spec==='vampirique') steal+=specVal(G.player.weapon,10)/100;
         if(steal>0){
           const threatened=G.monsters.some(mm=>mm.hp>0 && cheb(mm,G.player)<=3);
           if(threatened) steal*=0.5;
@@ -2343,21 +2369,30 @@ function healSilent(n){
 
 /* ---------- Attaque du joueur au corps à corps (bump) ---------- */
 function playerMelee(m){
-  const dmg=playerAtk();
+  const dist=cheb(m, G.player);
+  let dmg=playerAtk();
+  /* 🤝 portée partagée : au-delà de 3 cases, un héros qui n'est NI mage NI archer
+     frappe à -50% (l'allonge d'un mage/archer de l'équipe n'est pas la sienne) */
+  if(dist>3 && G.player.cls!=='mage' && G.player.cls!=='archer'){
+    dmg=Math.round(dmg*0.5);
+    floatText(m.x,m.y,'-50% PORTÉE','#8d8d99');
+  }
   /* animation : slash au contact, bolt (trait) si l'attaque de base vise à distance */
-  addAnim({kind: cheb(m, G.player) > 1 ? 'bolt' : 'slash', x0:G.player.x, y0:G.player.y, x1:m.x, y1:m.y,
+  addAnim({kind: dist > 1 ? 'bolt' : 'slash', x0:G.player.x, y0:G.player.y, x1:m.x, y1:m.y,
     color: G.player.weapon && G.player.weapon.spec==='brulante' ? '#ff7043' : '#f4e8c1'});
   damageMonster(m,dmg,'normal');
-  /* arme Brûlante : enflamme la cible — uniquement au corps à corps */
-  if(G.player.weapon && G.player.weapon.spec==='brulante' && cheb(m,G.player)<=1 && G.monsters.includes(m)){
-    m.statuses.burn=Math.max(m.statuses.burn,2);
+  /* arme Brûlante : enflamme la cible — uniquement au corps à corps
+     (durée évolutive avec le rang de l'arme) */
+  if(G.player.weapon && G.player.weapon.spec==='brulante' && dist<=1 && G.monsters.includes(m)){
+    m.statuses.burn=Math.max(m.statuses.burn,Math.round(specVal(G.player.weapon,2)));
     floatText(m.x,m.y,'🔥','#ff7043');
   }
 }
 
 /* ---------- Attaque de base au CLIC GAUCHE (0 mana, portée du héros) ----------
    mage/archer : 5 cases • épeiste : 3 • tank : 2 • 🎯 Sniper : 7 • 🤠 Cowboy : 3
-   — dégâts = attaque de base */
+   🤝 +5 cases pour TOUS si un mage/archer vit dans l'équipe (atkRange) —
+   hors mage/archer : -50% de dégâts au-delà de 3 cases — dégâts = attaque de base */
 let camX=0, camY=0;   // position caméra (globale : utilisée par le clic et la transparence)
 function handleCanvasClick(e){
   if(G.state!=='play') return;
@@ -2370,7 +2405,7 @@ function handleCanvasClick(e){
   const m=monsterAt(tx,ty);
   if(!m) return;
   if(!G.vis[ty] || !G.vis[ty][tx]){ log('👀 Rien de visible à cet endroit.','#8d8d99'); return; }
-  const range=baseRange(p);
+  const range=atkRange(p);
   if(cheb(m,p)>range || !los(p.x,p.y,m.x,m.y)){
     log(`🎯 ${m.emoji} ${m.name} est hors de portée de l'attaque de base (${range} cases max).`,'#ef5350');
     return;
@@ -2458,6 +2493,7 @@ function castSkill(i){
   /* Levée des Morts (Nécromancien) : validée AVANT de dépenser le mana */
   if(d.effect==='raise' && !canRaise()) return;
   G.mana-=cost;
+  G.lastCast={turn:G.turn, cost};   // 🥾 surcoût si l'avance différée exécute un déplacement ce tour (execPendingMove)
   sk.cool=d.cd||0;
   log(`✦ ${d.name} ! (${cost} mana${p.cls!=='mage'? ' (×1,5 non-mage)':''})`, TYPE_INFO[d.type].color);
   /* 🎯 TIR LOURD DU SNIPER : l'équipe ENTIERE se met à couvert pendant que le
@@ -2659,7 +2695,7 @@ function hurtPlayer(amount, type, srcName){
   /* 🛡 bouclier : part des dégâts subis selon la puissance du buff (tank -60%, autre -50%) */
   if(p.statuses.def>0) dmg=Math.round(dmg*(p.bpow&&p.bpow.def!=null? p.bpow.def : 0.5));
   if(hasArtifact(p,'pierre')) dmg=Math.round(dmg*(1-Math.min(0.7, 0.15*artifactLvl(p,'pierre')))); // Pierre d'Endurance (cap -70%)
-  if(p.weapon && p.weapon.spec==='protectrice') dmg=Math.round(dmg*0.9); // arme Protectrice
+  if(p.weapon && p.weapon.spec==='protectrice') dmg=Math.round(dmg*(1-specVal(p.weapon,10)/100)); // arme Protectrice (évolutive avec le rang)
   dmg=Math.max(1,Math.round(dmg));
   p.hp-=dmg;
   floatText(p.x,p.y,'-'+dmg,'#ff5252');
@@ -3161,6 +3197,20 @@ function execPendingMove(){
   }
   const m=monsterAt(nx,ny);
   if(m){ log(`⏩ Avance différée bloquée : ${m.emoji} ${m.name} occupe la case.`,'#8d8d99'); return 'ok'; }
+  /* 🥾 surcoût de déplacement combiné : se déplacer ET lancer un sort dans le même
+     tour coûte +50% du mana du sort (arrondi au-dessus ; l'attaque de base à 0 mana
+     ne coûte rien de plus). Sans assez de mana pour le surcoût, l'avance est
+     ANNULÉE — le sort seul a bien été payé, le déplacement supplémentaire non. */
+  const castCost=(G.lastCast && G.lastCast.turn===G.turn-1)? G.lastCast.cost : 0;
+  if(castCost>0){
+    const surch=Math.ceil(castCost/2);
+    if(G.mana<surch){
+      log(`⛔ Surcoût de déplacement insuffisant : combiner un sort (${castCost} mana) et un déplacement exige ${surch} mana de plus (50% du sort) — avance annulée.`,'#ef5350');
+      return 'ok';
+    }
+    G.mana-=surch; syncMana();
+    log(`🥾 Sort + déplacement dans le même tour : surcoût de ${surch} mana (50% du sort à ${castCost}).`,'#8d8d99');
+  }
   p.x=nx; p.y=ny;
   log('⏩ Avance différée : vous glissez d\'une case.','#ffd54f');
   if(p.x===G.exit.x && p.y===G.exit.y){
@@ -3304,6 +3354,25 @@ function loadMember(sm){
   }
   return p;
 }
+/* 🔧 cohérence d'une sauvegarde : des PV/mana incohérents (négatifs, NaN, supérieurs
+   aux maxima — fichier édité ou corrompu) sont réparés aux VALEURS THÉORIQUES du
+   héros : 70% des maxima recalculés (classe + niveaux + évolution + artefacts).
+   Un héros à 0 PV reste valide (KO, réanimable) — seule l'incohérence est réparée. */
+function sanitizeVitals(team, mana, manaMax){
+  let repaired=0;
+  for(const m of team){
+    if(!Number.isFinite(m.maxhp) || m.maxhp<1){
+      const c=CLASSES[m.cls]||CLASSES.mage;
+      m.maxhp=c.hp + c.hpG*((m.level||1)-1);
+      if(m.evo){ const e=(EVOLUTIONS[m.cls]||[]).find(x=>x.id===m.evo); if(e) m.maxhp+=e.bhp||0; }
+      if(hasArtifact(m,'coeur')) m.maxhp+=40*artifactLvl(m,'coeur');
+      m.maxhp=Math.max(1, Math.round(m.maxhp));
+    }
+    if(!Number.isFinite(m.hp) || m.hp<0 || m.hp>m.maxhp){ m.hp=Math.max(0, Math.round(m.maxhp*0.7)); repaired++; }
+  }
+  if(!Number.isFinite(mana) || mana<0 || mana>manaMax){ mana=Math.round(manaMax*0.7); repaired++; }
+  return {mana, repaired};
+}
 function loadGame(data){
   if(!data) throw new Error('format invalide');
   let team, startCls, fragments=0, evoTokens=0, activeIdx=0;
@@ -3345,7 +3414,11 @@ function loadGame(data){
   G.turn=0; G.pendingLevels=0; G.floats=[]; G.modalQueue=[]; G.anims=[];
   /* mana partagé : v5 = valeur sauvegardée ; v4 et moins = somme des réserves
      individuelles des membres (chacun avait alors son propre mana) */
-  G.mana=(typeof data.mana==='number')? Math.max(0, Math.round(data.mana)) : team.reduce((s,m)=>s+(m.mp||0),0);
+  G.mana=(typeof data.mana==='number')? Math.round(data.mana) : team.reduce((s,m)=>s+(m.mp||0),0);
+  /* 🔧 cohérence PV/mana AVANT le clamp de syncMana : une valeur réellement
+     incohérente (et non simplement plafonnée) est réparée aux valeurs théoriques */
+  const rep=sanitizeVitals(team, G.mana, manaMaxOf());
+  G.mana=rep.mana;
   syncMana();
   G.minions=[];
   G.lastSlain=null;
@@ -3369,6 +3442,7 @@ function loadGame(data){
   spawnFloor(); updateHUD();
   const names=team.map(m=>m.emoji+' '+m.name).join(', ');
   log(`📂 Partie chargée : équipe de ${team.length} — ${names}. Étage ${G.floor}.`,'#64b5f6');
+  if(rep.repaired>0) log(`🔧 Sauvegarde réparée : ${rep.repaired} valeur(s) de PV/mana incohérente(s) remise(s) aux valeurs théoriques (70% des maxima).`,'#ef5350');
   log('Bienvenue de retour ! L\'étage a été régénéré.','#ffd54f');
 }
 function showSaveError(){
@@ -3634,11 +3708,17 @@ const KEYMAP={
 };
 document.addEventListener('keydown', e=>{
   if(G.state!=='play'){ return; }
-  /* ⏩ Shift+direction (ZQSD/WASD/flèches) : avance différée (exécutée après l'action) */
-  const dir=KEYMAP[e.key] || KEYMAP[(e.key||'').toLowerCase()];
-  if(e.shiftKey && dir){ e.preventDefault(); queueMove(dir[0],dir[1]); return; }
-  if(KEYMAP[e.key]){ e.preventDefault(); tryMove(KEYMAP[e.key][0],KEYMAP[e.key][1]); return; }
-  const k=e.key.toLowerCase();
+  /* k = touche en minuscules : le déplacement est insensible à la casse
+     (Caps Lock ou Shift enfoncé donne 'Z'/'D'… en majuscules — sans ce
+     fallback, le déplacement normal resterait mort alors que Shift+direction,
+     lui, fonctionnerait : héros apparemment « bloqué » après une avance) */
+  const k=(e.key||'').toLowerCase();
+  const dir=KEYMAP[e.key] || KEYMAP[k];
+  /* ⏩ Shift+direction (ZQSD/WASD/flèches) : avance différée (exécutée après
+     l'action) ; e.repeat ignoré : maintenir Shift+direction n'oscille pas
+     entre armement et annulation de l'avance */
+  if(e.shiftKey && dir){ if(!e.repeat){ e.preventDefault(); queueMove(dir[0],dir[1]); } return; }
+  if(dir){ e.preventDefault(); tryMove(dir[0],dir[1]); return; }
   if(k==='t'){ e.preventDefault(); showTeamModal(); return; }
   if(k==='p'){ e.preventDefault(); showLaboModal(); return; }
   if(k===' '){ e.preventDefault(); log('⏳ Vous attendez…'); endTurn(); return; }
