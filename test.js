@@ -55,10 +55,12 @@ function mkEl(tag = 'div') {
   return el;
 }
 const elems = new Map();
+const docListeners = {};   // handlers document capturés (ex : keydown) → tests du vrai handler clavier
 const documentStub = {
   getElementById: id => { if (!elems.has(id)) elems.set(id, mkEl()); return elems.get(id); },
   createElement: t => mkEl(t),
-  addEventListener() {}, removeEventListener() {},
+  addEventListener(t, f) { (docListeners[t] || (docListeners[t] = [])).push(f); },
+  removeEventListener(t, f) { const a = docListeners[t]; if (a) { const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); } },
   body: mkEl('body'),
 };
 const sandbox = {
@@ -100,6 +102,9 @@ try {
   process.exit(1);
 }
 const T = sandbox.__T, G = T.G;
+
+/* envoie un événement clavier au VRAI handler keydown du jeu (capturé par le stub) */
+function key(e) { for (const f of docListeners.keydown || []) f({ key: e.key, shiftKey: !!e.shiftKey, repeat: !!e.repeat, preventDefault() {} }); }
 
 /* ---------- 3. Mini framework d'asserts ---------- */
 let passed = 0, failed = 0;
@@ -1119,6 +1124,59 @@ function playBot(clsId, maxFloor = 150, turnCap = 3000) {
   }
 }
 
+/* ---------- Tests : vrai handler clavier (keydown capturé par le stub) ----------
+   Régression du bug « héros bloqué après une avance différée bloquée par un mur » :
+   le moteur était sain, la cause était la couche clavier —
+   1) Caps Lock : e.key en MAJUSCULES n'était reconnu que par la branche
+      Shift+direction (fallback minuscule), pas par le déplacement normal ;
+   2) auto-repeat : maintenir Shift+direction oscillait armement/annulation. */
+function keyboardTests() {
+  console.log('\n── Tests : clavier réel — Caps Lock, auto-repeat, blocage mur ──');
+  T.startGame('mage');
+  T.resetUI();
+  const p = G.player;
+  G.monsters = []; G.minions = [];
+  G.exit = { x: 1, y: 1 }; G.exitLocked = true;      // jamais adjacent au héros
+  const sx = p.x, sy = p.y;
+  G.map[sy][sx + 1] = 1;                              // mur à droite
+  G.map[sy][sx - 1] = 0; G.map[sy + 1][sx] = 0; G.map[sy - 1][sx] = 0;
+
+  /* rapport initial : Shift+direction vers un mur, tour passé (Espace), puis déplacement */
+  key({ key: 'D', shiftKey: true });
+  ok(G.pendingMove && G.pendingMove[0] === 1 && G.pendingMove[1] === 0, 'Shift+D (e.key majuscule) : avance différée armée');
+  G.turn = 0;
+  key({ key: ' ' });
+  ok(!G.pendingMove, 'avance différée bloquée par le mur : file vidée à la fin du tour');
+  ok(p.x === sx && p.y === sy, 'le héros reste sur place (mur)');
+  key({ key: 's' });
+  ok(p.x === sx && p.y === sy + 1, 'après le blocage mur : le héros peut toujours se déplacer');
+  p.x = sx; p.y = sy;
+
+  /* Caps Lock : touche MAJUSCULE sans Shift → le déplacement normal doit marcher */
+  key({ key: 'S' });
+  ok(p.x === sx && p.y === sy + 1, 'Caps Lock (e.key majuscule, sans Shift) : déplacement normal fonctionnel');
+  p.x = sx; p.y = sy;
+  key({ key: 'ArrowDown' });
+  ok(p.y === sy + 1, 'flèches : déplacement normal intact');
+  p.x = sx; p.y = sy;
+
+  /* bump mur : silencieux, aucun tour consommé (design conservé) */
+  const t0 = G.turn;
+  key({ key: 'd' });
+  ok(p.x === sx && p.y === sy && G.turn === t0, 'mur : ni déplacement ni tour consommé (silencieux, par design)');
+
+  /* auto-repeat : maintenir Shift+direction n'oscille pas armement/annulation */
+  key({ key: 'z', shiftKey: true });
+  key({ key: 'z', shiftKey: true, repeat: true });
+  ok(G.pendingMove && G.pendingMove[1] === -1, 'auto-repeat de Shift+direction : l\'avance reste armée');
+  key({ key: 'z', shiftKey: true });
+  ok(!G.pendingMove, 'Shift+direction (frappe nette) : l\'annulation par re-frappe fonctionne toujours');
+  key({ key: 'ArrowUp', shiftKey: true });
+  ok(G.pendingMove && G.pendingMove[1] === -1, 'Shift+flèche : avance différée armée');
+  G.pendingMove = null;
+  T.resetUI();
+}
+
 function simTests(runs) {
   console.log(`\n── Simulation : ${runs} partie(s) par classe, bot automatique (150 étages max) ──`);
   const classes = ['mage', 'tank', 'epeiste', 'archer'];
@@ -1162,6 +1220,7 @@ laboTests();
 vignetteTests();
 animTests();
 tutoTests();
+keyboardTests();
 spriteTests();
 if (!unitOnly) simTests(runs);
 

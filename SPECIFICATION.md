@@ -755,10 +755,10 @@ Fichier invalide → modale « ⚠ Sauvegarde illisible » → retour menu.
 
 | entrée | action |
 |---|---|
-| ZQSD / WASD / Flèches | déplacement / attaque au contact |
+| ZQSD / WASD / Flèches | déplacement / attaque au contact — insensible à la casse (Caps Lock/Shift : `e.key` est passé en minuscules avant consultation de `KEYMAP`, sinon un `e.key` majuscule laissait le héros immobile) |
 | **clic gauche (canvas)** | attaque de base 0 mana sur le monstre cliqué (portée de la classe) |
 | 1-8 | compétence (cible auto la plus proche visible à portée) |
-| Shift + direction | **⏩ avance différée** (`queueMove`) : la direction est mise en file (`G.pendingMove`, badge `#pmBadge` en haut au milieu) et le déplacement s'exécute à la FIN du tour via `execPendingMove`, juste après l'action (attaque/sort/déplacement/attente) — frapper puis reculer d'une case dans le même tour. Shift+même direction = annulation. Bloquée par mur/monstre/bord (message, tour consommé) ; annulée si Position de tir (anchor) ; si elle mène au portail ouvert, `descend()` prend le relais et le tour s'interrompt ; vidée au changement d'étage ; non sauvegardée |
+| Shift + direction | **⏩ avance différée** (`queueMove`) : la direction est mise en file (`G.pendingMove`, badge `#pmBadge` en haut au milieu) et le déplacement s'exécute à la FIN du tour via `execPendingMove`, juste après l'action (attaque/sort/déplacement/attente) — frapper puis reculer d'une case dans le même tour. Shift+même direction = annulation ; la répétition automatique (`e.repeat`, touche maintenue) est ignorée pour ne pas osciller entre armement et annulation. Bloquée par mur/monstre/bord (message, tour consommé) ; annulée si Position de tir (anchor) ; si elle mène au portail ouvert, `descend()` prend le relais et le tour s'interrompt ; vidée au changement d'étage ; non sauvegardée |
 | Espace | attendre un tour |
 | T | onglet 👥 Équipe |
 | souris | **icônes d'équipe** (HUD, sous 🧪) : changer de héros actif |

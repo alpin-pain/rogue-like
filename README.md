@@ -9,8 +9,8 @@ Descendre les **150 étages** du donjon et vaincre le **Dieu du Chaos** au somme
 ## Commandes
 | Touche | Action |
 |---|---|
-| ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) |
-| **Shift + direction** | **⏩ Avance différée** : programme un pas qui s'exécute **à la fin du tour, après votre action** — frappez (ou lancez un sort) puis reculez d'une case **dans le même tour**. Un badge en haut au milieu de l'écran vous la rappelle ; Shift + même direction pour annuler |
+| ZQSD / WASD / Flèches | Se déplacer (marcher sur un monstre = attaque au corps à corps) — insensible à Caps Lock |
+| **Shift + direction** | **⏩ Avance différée** : programme un pas qui s'exécute **à la fin du tour, après votre action** — frappez (ou lancez un sort) puis reculez d'une case **dans le même tour**. Un badge en haut au milieu de l'écran vous la rappelle ; Shift + même direction pour annuler (maintenir la touche n'annule rien : la répétition est ignorée) |
 | **clic gauche sur un monstre** | **Attaque de base gratuite (0 mana)** — portée du héros : mage/archer 5 cases, épeiste 3, tank 2 • 🎯 Sniper **7** • 🤠 Cowboy **3** |
 | 1 à 8 | Lancer une compétence (cible automatiquement l'ennemi visible le plus proche à portée) |
 | Espace | Attendre un tour |
