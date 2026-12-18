@@ -805,11 +805,12 @@ couronne de cristaux, six bras d'ombre) ; aucun fichier requis.
 2. **recadrage** (`cropToContent`) sur la boîte englobante des pixels opaques (α > 8).
 Mode `raw` (texture de mur uniquement) : image dessinée brute, sans détourage ni recadrage.
 
-**Embarquement** (`SPRITE_DATA`, régénéré par `python3 embed-sprites.py`) : toutes les images
+**Embarquement** (`SPRITE_DATA`, généré par `python3 build.py`) : toutes les images
 du dossier `images/` sont encodées **en data URI dans index.html** — le jeu fonctionne en
 double-clic (`file://`) sans dossier : en `file://`, une image de dossier rend le canvas
 « tainted » (cross-origin) et le retrait du fond échoue ; une data URI est same-origin.
-`loadSprite` utilise `SPRITE_DATA[file]`, sinon le dossier `images/` en repli. Ajouter ou
+`loadSprite` utilise `SPRITE_DATA[file]`, sinon le dossier `IMG_DIR` en repli (version de
+développement `src/` : `SPRITE_DATA` vide, `IMG_DIR='../images/'`). Ajouter ou
 remplacer une image → relancer le script puis recharger la page (Ctrl+F5).
 
 **Tailles** : monstres = hauteur en tuiles par type (`MONSTER_SCALE` : goblin 0,9 → roi

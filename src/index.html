@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Royaumes du Chaos — Roguelike Médiéval</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="buffs" style="display:none"></div>
+<div id="pmBadge" style="display:none"></div>
+<div id="hud" style="display:none">
+  <h2 id="hudName">—</h2>
+  <div id="floorLine">Étage 0</div>
+  <div class="hrow"><span>Monstres restants</span><b id="monsterTxt">0</b></div>
+  <div class="hrow"><span>Niveau <b id="hudLvl">1</b></span><span id="hudXpTxt">XP 0/0</span></div>
+  <div class="bar"><div id="xpFill" style="width:0%"></div></div>
+  <div class="hrow"><span>PV</span><span id="hpTxt">0/0</span></div>
+  <div class="bar"><div id="hpFill" style="width:100%"></div><span id="hpBarTxt"></span></div>
+  <div class="hrow"><span>Mana</span><span id="mpTxt">0/0</span></div>
+  <div class="bar"><div id="mpFill" style="width:100%"></div><span id="mpBarTxt"></span></div>
+  <div id="weaponLine">Mains nues</div>
+  <button id="saveBtn" title="Télécharge un fichier de sauvegarde et garde une copie dans le navigateur">💾 Sauvegarder la partie</button>
+  <button id="teamBtn" title="Gérer l'équipe : héros actif, recrues, renvoi, évolutions (touche T)">👥 Équipe</button>
+  <button id="laboBtn" title="Artéfacts, ingrédients et fabrication de potions (touche P)">🧪 Labo & Potions</button>
+  <div id="teamLine"></div>
+</div>
+
+<div id="skillbar" style="display:none"></div>
+<div id="log"><div id="logToggle">📜 Journal ▾</div><div id="logBody"></div></div>
+<div id="help" style="display:none">
+  <div id="helpToggle">❓ Aide ▾</div>
+  <div id="helpBody"><div id="helpBodyInner">
+    <b>ZQSD / WASD / Flèches</b> : se déplacer & frapper<br>
+    <b>1-7</b> : compétences &nbsp;•&nbsp; <b>clic gauche sur un monstre</b> : attaque de base (0 mana, portée du héros — 🎯 Sniper : 7 cases) &nbsp;•&nbsp; <b>Espace</b> : attendre<br>
+    <b>🡒 flèche rouge</b> (tous les 3 tours) : monstre le plus proche<br>
+    <b>T / bouton 👥</b> : équipe — héros actif, recrues, évolutions<br>
+    <b>icônes d'équipe</b> (sous 🧪) : changer de héros actif • 💙 mana partagé par toute l'équipe • 💀 défaite seulement si toute l'équipe tombe<br>
+    <b>P / bouton 🧪</b> : armes, artéfacts, fusions + potions (🕯️ Résurrection : 1 de chaque ingrédient, 1 utilisation / 5 étages)<br>
+    tuez <b>tous</b> les monstres pour ouvrir le <b>portail violet</b>
+  </div></div>
+</div>
+
+<div id="overlay"><div id="modal"></div></div>
+<div id="vignette"></div>
+<input type="file" id="loadFile" accept=".json,application/json" style="display:none">
+
+<script src="loader.js"></script>
+</body>
+</html>

@@ -2,7 +2,8 @@
 /* =========================================================================
    TESTS HEADLESS — Royaumes du Chaos
    -------------------------------------------------------------------------
-   Charge le moteur du jeu (script inline de index.html) dans un DOM factice
+   Charge le moteur du jeu (scripts inline de index.html, assemblé par
+   build.py) dans un DOM factice
    (Node + vm), puis :
      1. vérifie les mécaniques (tests unitaires, asserts) ;
      2. simule des parties complètes avec un bot par classe (équilibre).
@@ -17,11 +18,13 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-/* ---------- 1. Extraire le moteur depuis index.html ---------- */
+/* ---------- 1. Extraire le moteur depuis index.html ----------
+   Chaque <script> (un par fichier de src/js/) est exécuté SÉPARÉMENT, dans
+   l'ordre, comme le fait le navigateur : une fonction appelée au chargement
+   d'un fichier doit donc être définie dans un fichier précédent. */
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 if (!scripts.length) { console.error('✖ Aucun <script> trouvé dans index.html'); process.exit(1); }
-let code = scripts.join('\n');
 
 /* ---------- 2. DOM factice ---------- */
 const ctxAny = new Proxy(function () {}, {
@@ -80,8 +83,8 @@ const sandbox = {
 vm.createContext(sandbox);
 
 /* expose les symboles top-level du jeu pour les tests */
-code += `
-;globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INFO,
+const expose = `
+globalThis.__T = { G, CLASSES, MONSTERS, SKILLS, EVOLUTIONS, RANGE_CAP, TYPE_INFO,
   floorPool, makeMonster, manaCost, baseRange, damageMonster, startGame,
   castSkill, tryMove, endTurn, descend, monsterAt, spawnFloor, updateHUD,
   typeMult, elemBonus, cheb, healSilent, playerMelee, los, usePotion, craftPotion, setActive,
@@ -94,7 +97,11 @@ code += `
   resetUI:()=>{ modalOpen=false; G.state='play'; G.modalQueue.length=0; G.afterModal=null; } };`;
 
 try {
-  vm.runInContext(code, sandbox, { filename: 'index.html<script>' });
+  for (const src of scripts) {
+    const name = (src.match(/^\/\* ---- (js\/[^ ]+) ---- \*\//m) || [, 'index.html<script>'])[1];
+    vm.runInContext(src, sandbox, { filename: name });
+  }
+  vm.runInContext(expose, sandbox, { filename: 'test.js<expose>' });
 } catch (e) {
   console.error('✖ Le moteur du jeu plante au chargement :', e);
   process.exit(1);
